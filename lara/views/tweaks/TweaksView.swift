@@ -39,9 +39,13 @@ struct TweaksView: View {
                         .disabled(!mgr.sbxready)
                     NavigationLink("JIT Enabler", destination: JitView())
                         .disabled(!mgr.sbxready)
+                    NavigationLink("Camera Tweaks", destination: CameraTweaksView(mgr: mgr))
+                        .disabled(!mgr.sbxready && !mgr.vfsready)
                 }
                 
                 Section(header: HeaderLabel(text: "User Interface", icon: "eye")) {
+                    NavigationLink("Animation Tweaks", destination: AnimationTweaksView(mgr: mgr))
+                        .disabled(!mgr.sbxready && !mgr.vfsready)
                     NavigationLink("dirtyZero", destination: dirtyZeroView())
                         .disabled(!mgr.vfsready)
                     NavigationLink("Show Hidden Icons", destination: ShowHiddenIconsView(mgr: mgr))
@@ -55,6 +59,10 @@ struct TweaksView: View {
                 }
                 
                 Section(header: HeaderLabel(text: "System", icon: "gear")) {
+                    NavigationLink("System Tweaks", destination: SystemTweaksView(mgr: mgr))
+                        .disabled(!mgr.sbxready && !mgr.vfsready)
+                    NavigationLink("Flag Flipper", destination: FeatureFlagsView(mgr: mgr))
+                        .disabled(!mgr.sbxready && !mgr.vfsready)
                     NavigationLink("VarClean", destination: VarCleanView())
                         .disabled(!mgr.sbxready)
                     NavigationLink("Custom Overwrite", destination: CustomView(mgr: mgr))

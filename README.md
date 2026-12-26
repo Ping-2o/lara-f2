@@ -71,6 +71,7 @@ Deep dives:
 | [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) | Background/respring hang & black-screen root causes and fix: synchronous KRW/RemoteCall teardown, foreground re-init, one-shot respring overlay, signal cleanup |
 | [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Bundled JSON offsets profiles (all 5 builds) from ios-offsets-db, 24A435 fallback, carrier offsets, fail-closed unknown builds, sync script |
 | [docs/REMOTE_PROFILES.md](docs/REMOTE_PROFILES.md) | Ed25519-signed remote profile envelopes, Worker/raw-GitHub fetch with ETag cache, signature/identity validation, offline fallback, CLI test flags |
+| [docs/SYSTEM_TWEAKS.md](docs/SYSTEM_TWEAKS.md) | Preference-backed System Tweaks and Camera Tweaks screens, Liquid Glass additions, backups and VFS-safe binary plist writes |
 
 ### Related work (not in this repo)
 
