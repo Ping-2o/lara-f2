@@ -83,7 +83,7 @@ jobs:
       - name: write release notes
         run: |
           cat <<EOF > release_notes.txt
-          lara nightly build
+          lara build
           
           Last 12 hours commits:
           
@@ -106,3 +106,22 @@ jobs:
             --prerelease
       
           gh release upload nightly build/lara.ipa --clobber
+
+      - name: publish versioned release
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          VERSION=$(awk -F ' = ' '/MARKETING_VERSION =/ { gsub(/;/,"",$2); print $2; exit }' lara.xcodeproj/project.pbxproj)
+          if [ -z "$VERSION" ]; then
+            echo "Could not determine MARKETING_VERSION" >&2
+            exit 1
+          fi
+          TAG="v$VERSION"
+          gh release view "$TAG" >/dev/null 2>&1 || \
+            gh release create "$TAG" \
+              --title "lara $TAG" \
+              --notes-file release_notes.txt
+          gh release edit "$TAG" \
+            --title "lara $TAG" \
+            --notes-file release_notes.txt
+          gh release upload "$TAG" build/lara.ipa --clobber
