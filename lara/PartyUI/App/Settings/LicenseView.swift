@@ -19,7 +19,8 @@ public struct LicenseView: View {
                         let splitName = name.split(separator: "_")
                         let license = splitName.first ?? ""
                         let creditor = splitName.last ?? ""
-                        NavigationLink(creditor, destination: LicenseDetailsView(name: "\(license) License | \(creditor)", licenseText: text))
+                        let title = license == "NOTICE" ? "Notice | \(creditor)" : "\(license) License | \(creditor)"
+                        NavigationLink(creditor, destination: LicenseDetailsView(name: title, licenseText: text))
                     }
                 }
             }

@@ -8,6 +8,7 @@
     <a href="#exploitation">Exploitation</a> •
     <a href="#post-exploit-sbxvfs">Post-exploit SBX/VFS</a> •
     <a href="#libkrw-api">libkrw API</a> •
+    <a href="#licenses">Licenses</a> •
     <a href="#guarded-features--why">Guarded features</a> •
     <a href="#build--install">Build &amp; install</a> •
     <a href="#credits">Credits</a>
@@ -72,14 +73,23 @@ Deep dives:
 | [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Bundled JSON offsets profiles (all 5 builds) from ios-offsets-db, 24A435 fallback, carrier offsets, fail-closed unknown builds, sync script |
 | [docs/REMOTE_PROFILES.md](docs/REMOTE_PROFILES.md) | Ed25519-signed remote profile envelopes, Worker/raw-GitHub fetch with ETag cache, signature/identity validation, offline fallback, CLI test flags |
 
-### Related work (not in this repo)
+### Related work
 
 A separate experimental port (`laraTERMINUS`, kept outside this repository) wraps the same
 F2 libkrw backend in Terminus's public `krw_*` API (`krw_init/deinit/kreadbuf/kwritebuf/...`)
 and adds an exact `iphone17,5-24a435` Terminus target profile. This repository is **our lara
 fork** — it uses the `libkrw` API (`krw_init`, `kread64`, `kwrite64`, ...) directly and does
-not include the Terminus `terminus/` sources or profile tooling. See
+not include the separate port's Terminus source tree or profile tooling. It does
+adapt Terminus code for its socket carrier, memory squeeze, and RemoteCall. See
 [docs/LIBKRW_API.md](docs/LIBKRW_API.md#related-terminus-port).
+
+## Licenses
+
+The top-level [LICENSE](LICENSE) contains AGPLv3. Parts adapted from
+[Revealer-team/Terminus](https://github.com/Revealer-team/Terminus) remain under
+GPLv3. The [license notices](LICENSES.md) identify those parts, their source,
+the modification date, and the applicable license texts. The app also shows
+these notices in Settings > Licenses.
 
 ---
 
@@ -776,8 +786,9 @@ Excluded from this fork: prebuilt `*.ipa` / `*.ipa.zip`, `build/`, `__pycache__/
   Upstream credits include opa334 (kernel exploit PoC, ChOma, XPF), AppInstaller iOS
   (offsets), AlfieCG (`libgrabkernel2`), 0xjohnny (OTA blocker), and everyone who
   contributed.
-* **Terminus / Revealer-team** — the public `krw_*` API and profile tooling used by the
-  related `laraTERMINUS` port (not included in this repo).
+* **Terminus / Revealer-team** — GPLv3 code adapted here for the socket carrier,
+  memory squeeze, and RemoteCall. Its public `krw_*` API and profile tooling are
+  also used by the related `laraTERMINUS` port (not included in this repo).
 * **libkrw** — the libkrw-style kernel R/W harness and API conventions.
 * **CVE-2026-132412** — the public decmpfs uninitialized-page leak writeup
   (<https://willenborg.dev/blog/missed-a-spot/>), used here as the KASLR slide oracle.

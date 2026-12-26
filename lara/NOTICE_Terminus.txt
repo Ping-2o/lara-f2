@@ -1,0 +1,14 @@
+Terminus code notice
+
+Original work: Terminus, https://github.com/Revealer-team/Terminus
+Copyright (C) 2026 Terminus contributors.
+License: GNU General Public License version 3 (GPLv3).
+
+The lara-f2 contributors adapted Terminus socket carrier, memory squeeze, and
+RemoteCall code for the F2 backend on 2026-12-26. The Terminus-derived parts
+remain under GPLv3. Other code retains its own license. GPLv3 section 13 and
+AGPLv3 section 13 permit this combination.
+
+Read GPL3_Terminus.txt for the GPLv3 terms and AGPL3_lara.txt for the AGPLv3
+terms. The corresponding source is at https://github.com/Ping-2o/lara-f2.
+The release notes for a distributed app must identify its exact source commit.

@@ -35,6 +35,13 @@ jobs:
           chmod +x scripts/build_ipa.sh
           ./scripts/build_ipa.sh
 
+      - name: verify license notices in ipa
+        run: |
+          for name in AGPL3_lara GPL3_Terminus NOTICE_Terminus; do
+            unzip -p build/lara.ipa "Payload/lara.app/${name}.txt" |
+              cmp - "lara/${name}.txt"
+          done
+
       - name: upload artifact (PR only)
         if: github.event_name == 'pull_request'
         uses: actions/upload-artifact@v4
@@ -84,6 +91,10 @@ jobs:
         run: |
           cat <<EOF > release_notes.txt
           lara nightly build
+
+          Source commit: ${{ github.sha }}
+          Source: https://github.com/Ping-2o/lara-f2/tree/${{ github.sha }}
+          License notices: https://github.com/Ping-2o/lara-f2/blob/${{ github.sha }}/LICENSES.md
           
           Last 12 hours commits:
           

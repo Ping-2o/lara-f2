@@ -14,6 +14,9 @@ struct CreditsView: View {
                 LinkCreditCell(name: "Ping-2o", description: "lara-f2 fork maintainer", url: "https://github.com/Ping-2o") {
                     LinkCreditIcon(url: "https://github.com/Ping-2o.png")
                 }
+                LinkCreditCell(name: "Revealer-team / Terminus", description: "GPLv3 code adapted for the socket carrier, memory squeeze, and RemoteCall", url: "https://github.com/Revealer-team/Terminus") {
+                    LinkCreditIcon(url: "https://github.com/Revealer-team.png")
+                }
                 LinkCreditCell(name: "roooot", description: "Main Developer", url: "https://github.com/rooootdev") {
                     LinkCreditIcon(url: "https://github.com/rooootdev.png")
                 }

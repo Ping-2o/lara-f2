@@ -90,6 +90,9 @@ and `-smartio` are diagnostic hooks from the 27.0 offset bring-up.
 * The Xcode project is a synchronized root group: added `.m`/`.h` files in `lara/` are
   picked up without `project.pbxproj` edits (the project file was only touched for the IOKit
   link flag and resource handling).
+* `AGPL3_lara.txt`, `GPL3_Terminus.txt`, and `NOTICE_Terminus.txt` are copied into
+  the app bundle. Settings > Licenses displays them. Keep these files in signed
+  apps and IPA archives. Nightly release notes identify the exact source commit.
 
 ## 6. Device safety checklist
 

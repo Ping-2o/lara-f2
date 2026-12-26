@@ -13,7 +13,8 @@ public func getLicenseDict() -> [String : String] {
     
     if let licensesURL = try? FileManager.default.contentsOfDirectory(at: bundleURL, includingPropertiesForKeys: nil) {
         for url in licensesURL {
-            // block it if it's not an actual license
+            // The app target copies named license and notice files from lara/
+            // into the bundle root. The Licenses screen reads those files here.
             let fileName = url.deletingPathExtension().lastPathComponent
             let fileExtension = url.pathExtension
             
