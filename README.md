@@ -3,7 +3,7 @@
   <h1>lara — ANE F2 fork</h1>
   <p><b>lara customization toolbox, ported to our ANE F2 plane-ID kernel R/W exploit.</b><br>
   iPhone 16e (<code>iPhone17,5</code>) · iOS 27.0 RC <code>24A435</code> · libkrw F2 backend · data-only post-exploit SBX/VFS</p>
-  <p><b>Release v1.0.12</b> — GitHub Actions IPA: <a href="https://github.com/pusssnpur/larpa/releases/tag/v1.0.12"><code>lara.ipa</code></a></p>
+  <p><b>Release v1.0.13</b> — GitHub Actions IPA: <a href="https://github.com/pusssnpur/larpa/releases/tag/v1.0.13"><code>lara.ipa</code></a></p>
   <p>
     <a href="#exploitation">Exploitation</a> •
     <a href="#post-exploit-sbxvfs">Post-exploit SBX/VFS</a> •
