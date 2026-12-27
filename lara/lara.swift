@@ -116,6 +116,9 @@ struct lara: App {
                     fflush(stderr)
                 }
                 mgr.sceneIsActive = true
+                // The Dynamic Island screens sit on Eagle's app backdrop; once the app has
+                // appeared its gradient is shown at full strength from the first frame.
+                EagleArrival.shared.arrive()
                 if CommandLine.arguments.contains("-slideclear") {
                     let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
                     try? FileManager.default.removeItem(atPath: docsPath + "/krw_slide_cache.txt")

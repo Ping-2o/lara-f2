@@ -88,6 +88,8 @@ final class laramgr: ObservableObject {
     @Published var sbxrunning: Bool = false
     @Published var rcready: Bool = false
     @Published var rcfailed: Bool = false
+    @Published private(set) var rcSafetyLocked: Bool = false
+    @Published private(set) var rcSafetyReason: String?
     @Published var showrespring: Bool = false
     
     @Published var showLogs: Bool = false
@@ -105,6 +107,10 @@ final class laramgr: ObservableObject {
     var pendingTeardownReinitAfter: Bool = true
     var pendingTeardownWaitSeconds: Double = 3.0
     var respringInProgress: Bool = false
+    private var rcNativeCallInFlight = false
+    private var rcNativeCallLabel: String?
+    private var rcFreshSessionInFlight = false
+    private var rcEagleGeneration: UInt64 = 0
     
     static let shared = laramgr()
     static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"
@@ -1036,6 +1042,256 @@ final class laramgr: ObservableObject {
                 completion?()
             }
         }
+    }
+
+    // MARK: - Eagle Dynamic Island / Aura Studio session coordination
+    //
+    // Ported from Eagle's laramgr session layer so the Dynamic Island views can
+    // prepare a fresh SpringBoard RemoteCall session per operation, hold it
+    // exclusively while native code mutates SpringBoard and quarantine the
+    // channel when a transport becomes unhealthy.
+
+    private func eagleRunningPID(for process: String) -> Int32 {
+        process.withCString { pointer in
+            Int32(find_process_pid(pointer))
+        }
+    }
+
+    private func eagleRemoteCallSessionIssue(
+        _ session: RemoteCall?,
+        process: String
+    ) -> String? {
+        guard let session else {
+            return "missing \(process) RemoteCall object"
+        }
+        guard session.isHealthy else {
+            return session.lastError?.isEmpty == false
+                ? session.lastError
+                : "\(process) RemoteCall is unhealthy"
+        }
+        guard !session.lastCallTimedOut else {
+            return "\(process) RemoteCall timed out"
+        }
+        guard session.pid > 0 else {
+            return "\(process) RemoteCall has no verified pid"
+        }
+
+        let currentPID = eagleRunningPID(for: process)
+        guard currentPID > 0 else {
+            return "\(process) is not running"
+        }
+        guard currentPID == session.pid else {
+            return "\(process) pid changed from \(session.pid) to \(currentPID)"
+        }
+
+        return nil
+    }
+
+    /// Builds a brand-new SpringBoard RemoteCall session without overlapping
+    /// teardown and initialization. A timeout invalidates the generation; late
+    /// work is discarded and the channel is safety locked for this app run.
+    func prepareFreshRemoteCall(
+        process: String,
+        migbypass: Bool = false,
+        timeout: TimeInterval = 12,
+        completion: @escaping (RemoteCall?, String?) -> Void
+    ) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.prepareFreshRemoteCall(
+                    process: process,
+                    migbypass: migbypass,
+                    timeout: timeout,
+                    completion: completion
+                )
+            }
+            return
+        }
+        guard dsready else {
+            completion(nil, "Lara access is not ready")
+            return
+        }
+        guard UIApplication.shared.applicationState == .active else {
+            completion(nil, "Lara access is not ready: return to lara before applying a change")
+            return
+        }
+        guard !rcSafetyLocked else {
+            completion(
+                nil,
+                rcSafetyReason ?? "RemoteCall is safety locked for this app run"
+            )
+            return
+        }
+        guard !fileopinprogress, !rcFreshSessionInFlight, !rcrunning,
+              !rcNativeCallInFlight else {
+            completion(nil, "Another RemoteCall lifecycle operation is still running")
+            return
+        }
+
+        rcFreshSessionInFlight = true
+        rcready = false
+        rcfailed = false
+        rcLastError = nil
+        rcEagleGeneration &+= 1
+        let generation = rcEagleGeneration
+        let startedAt = Date()
+        var completed = false
+
+        func complete(_ session: RemoteCall?, _ error: String?) {
+            precondition(Thread.isMainThread)
+            guard !completed else {
+                if let session {
+                    DispatchQueue.global(qos: .utility).async {
+                        session.destroy()
+                    }
+                }
+                return
+            }
+            completed = true
+            rcFreshSessionInFlight = false
+            rcrunning = false
+            let elapsed = Date().timeIntervalSince(startedAt)
+            if let session {
+                sbProc = session
+                rcready = true
+                rcfailed = false
+                rcLastError = nil
+            } else {
+                rcready = false
+                rcfailed = true
+                rcLastError = error
+            }
+            logmsg(
+                String(
+                    format: "remote call preparation finished on %@ in %.3fs (%@)",
+                    process,
+                    elapsed,
+                    session == nil ? "failed" : "ready"
+                )
+            )
+            completion(session, error)
+        }
+
+        let deadline = max(4, timeout)
+        DispatchQueue.main.asyncAfter(deadline: .now() + deadline) { [weak self] in
+            guard let self,
+                  self.rcEagleGeneration == generation,
+                  !completed else { return }
+            let reason = "Fresh SpringBoard session timed out after \(Int(deadline)) seconds"
+            self.rcEagleGeneration &+= 1
+            complete(nil, reason)
+            // A timeout does not cancel Objective-C/native work. Keep all
+            // retries locked for this process; a late candidate is discarded
+            // by the generation check and can never become the active session.
+            self.quarantineRemoteCall(reason: reason)
+        }
+
+        logmsg("preparing a fresh remote call session on \(process)...")
+        let afterTeardown: () -> Void = { [weak self] in
+            guard let self,
+                  self.rcEagleGeneration == generation,
+                  !completed else { return }
+            self.rcinit(process: process, migbypass: migbypass) { [weak self] success in
+                guard let self else { return }
+                guard self.rcEagleGeneration == generation, !completed else {
+                    if self.sbProc != nil, success {
+                        self.rcdestroy()
+                    }
+                    return
+                }
+                if success, let session = self.sbProc {
+                    if let issue = self.eagleRemoteCallSessionIssue(session, process: process) {
+                        self.logmsg("fresh remote call verification failed on \(process): \(issue)")
+                        self.quarantineRemoteCall(reason: issue)
+                        complete(nil, issue)
+                    } else {
+                        self.logmsg("fresh remote call initialized on \(process)")
+                        complete(session, nil)
+                    }
+                } else {
+                    let detail = self.rcLastError ?? RemoteCall.lastInitError()
+                    let error: String
+                    if let detail, !detail.isEmpty {
+                        error = detail
+                    } else {
+                        error = "Fresh RemoteCall initialization failed on \(process)"
+                    }
+                    complete(nil, error)
+                }
+            }
+        }
+        if rcready || sbProc != nil || ytProc != nil || rcrunning {
+            rcdestroy { [weak self] in
+                guard let self, self.rcEagleGeneration == generation, !completed else { return }
+                afterTeardown()
+            }
+        } else {
+            afterTeardown()
+        }
+    }
+
+    /// Prevents any retry after an unverified native mutation. The live object
+    /// is deliberately retained and not destroyed here because it may still be
+    /// unwinding a timed-out remote call. Closing and reopening the app is the
+    /// only reset, which keeps a late callback from starting another mutation.
+    func quarantineRemoteCall(reason: String) {
+        guard Thread.isMainThread else {
+            DispatchQueue.main.async { [weak self] in
+                self?.quarantineRemoteCall(reason: reason)
+            }
+            return
+        }
+        rcEagleGeneration &+= 1
+        rcFreshSessionInFlight = false
+        rcrunning = false
+        rcready = false
+        rcfailed = true
+        rcSafetyLocked = true
+        rcSafetyReason = reason
+        rcLastError = reason
+        logmsg("remote call safety lock: \(reason)")
+    }
+
+    func beginExclusiveRemoteCall(label: String, expectedSession: RemoteCall) -> Bool {
+        precondition(Thread.isMainThread)
+        guard !fileopinprogress else { return false }
+        guard UIApplication.shared.applicationState == .active else { return false }
+        // Compare identity before reading any native session properties.
+        guard let session = sbProc, session === expectedSession,
+              rcready, !rcrunning,
+              !rcNativeCallInFlight, !rcSafetyLocked else {
+            return false
+        }
+        if let issue = eagleRemoteCallSessionIssue(session, process: "SpringBoard") {
+            rcLastError = issue
+            rcready = false
+            logmsg("remote call operation rejected: \(issue)")
+            return false
+        }
+        rcNativeCallInFlight = true
+        rcNativeCallLabel = label
+        rcrunning = true
+        logmsg("remote call operation started: \(label)")
+        return true
+    }
+
+    func endExclusiveRemoteCall(label: String) {
+        precondition(Thread.isMainThread)
+        guard rcNativeCallInFlight else {
+            logmsg("ignored duplicate remote call completion: \(label)")
+            return
+        }
+        guard rcNativeCallLabel == label else {
+            logmsg(
+                "remote call completion label mismatch: " +
+                "active=\(rcNativeCallLabel ?? "none"), finishing=\(label)"
+            )
+            return
+        }
+        rcNativeCallInFlight = false
+        rcNativeCallLabel = nil
+        rcrunning = false
+        logmsg("remote call operation finished: \(label)")
     }
 
     func stashKRWToLaunchd(completion: ((Bool) -> Void)? = nil) {

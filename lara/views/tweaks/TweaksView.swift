@@ -9,6 +9,7 @@ import SwiftUI
 
 struct TweaksView: View {
     @AppStorage("logsdisplaymode") private var selectedlogsdisplaymode: logsdisplaymode = .toolbar
+    @AppStorage(EagleReleaseChannel.storageKey) private var auraChannelRaw = EagleReleaseChannel.stable.rawValue
     @ObservedObject var mgr: laramgr
     
     var body: some View {
@@ -21,6 +22,23 @@ struct TweaksView: View {
                         .disabled(!mgr.vfsready)
                     NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))
                         .disabled(!mgr.vfsready)
+                }
+
+                Section {
+                    NavigationLink("Aura Studio", destination: AuraStudioView())
+                    NavigationLink("Island Gallery", destination: IslandGalleryView())
+                } header: {
+                    HeaderLabel(text: "Dynamic Island", icon: "capsule.fill")
+                } footer: {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Picker("Aura modes", selection: $auraChannelRaw) {
+                            Text("Stable").tag(EagleReleaseChannel.stable.rawValue)
+                            Text("Advanced").tag(EagleReleaseChannel.beta.rawValue)
+                            Text("Laboratory").tag(EagleReleaseChannel.experimental.rawValue)
+                        }
+                        .pickerStyle(.segmented)
+                        Text("Advanced and Laboratory add Pulse to Aura Studio. Dynamic Island lighting needs a Dynamic Island iPhone; on iPhone 16e only the Dock surface is available.")
+                    }
                 }
                 
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {

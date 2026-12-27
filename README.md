@@ -58,6 +58,10 @@ Concretely:
 * **Guarded**: kcall/launchd stash, JIT/launchd RemoteCall tweaks, RO/SPTM writes,
   `sbx_elevate`, panic/ASLR/crashproc and launchd persistence remain guarded — see
   [Guarded features & why](#guarded-features--why).
+* **Dynamic Island (ported from Eagle)** — *Aura Studio* (Island/Dock neon aura:
+  Glow, Rainbow, Pulse, custom colors, position, verified apply/restore) and
+  *Island Gallery* (bundled artwork styles plus online Live themes) under
+  **Tweaks → Dynamic Island** — see [docs/DYNAMIC_ISLAND.md](docs/DYNAMIC_ISLAND.md).
 
 Deep dives:
 
@@ -71,6 +75,7 @@ Deep dives:
 | [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) | Background/respring hang & black-screen root causes and fix: synchronous KRW/RemoteCall teardown, foreground re-init, one-shot respring overlay, signal cleanup |
 | [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Bundled JSON offsets profiles (all 5 builds) from ios-offsets-db, 24A435 fallback, carrier offsets, fail-closed unknown builds, sync script |
 | [docs/REMOTE_PROFILES.md](docs/REMOTE_PROFILES.md) | Ed25519-signed remote profile envelopes, Worker/raw-GitHub fetch with ETag cache, signature/identity validation, offline fallback, CLI test flags |
+| [docs/DYNAMIC_ISLAND.md](docs/DYNAMIC_ISLAND.md) | Eagle's Dynamic Island engine ported to lara-f2: Aura Studio, Island Gallery, RemoteCall compatibility layer, session coordination, limits |
 
 ### Related work (not in this repo)
 
@@ -789,6 +794,9 @@ Excluded from this fork: prebuilt `*.ipa` / `*.ipa.zip`, `build/`, `__pycache__/
   App Decrypt, OTA/ScreenTime via VFS).
 * **Profiles & signing** — `Ping-2o/ios-offsets-db` (generated Terminus/lara profiles,
   Ed25519 signing) and the read-only `lara-f2.pages.dev` profile Worker/Pages endpoint.
+* **Dynamic Island engine** — [leonardob8777-bit/Eagle](https://github.com/leonardob8777-bit/Eagle)
+  (AGPL-3.0): Aura Studio, Island Gallery, the native SpringBoard island aura/gallery
+  renderer and the shared UI helpers ported in [docs/DYNAMIC_ISLAND.md](docs/DYNAMIC_ISLAND.md).
 
 ---
 
