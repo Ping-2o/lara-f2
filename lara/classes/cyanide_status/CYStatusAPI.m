@@ -107,6 +107,17 @@ CY_EXPORT bool cy_nsbar_stop(void *proc)
 
 CY_EXPORT void cy_nsbar_forget(void) { nsbar_forget_remote_state(); }
 
+// Stop all ported status overlays on the current SpringBoard RemoteCall before
+// background teardown destroys the session.  Called from the lifecycle cleanup
+// queue; no new RemoteCall is created here.
+CY_EXPORT void cy_stop_all_status_overlays(void)
+{
+    if (!remote_call_has_local_state()) return;
+    (void)statbar_stop_in_session();
+    (void)nsbar_stop_in_session();
+    (void)nicebarlite_stop_in_session();
+}
+
 CY_EXPORT bool cy_nicebarlite_apply(void *proc, const char *json)
 {
     bool owned = false;

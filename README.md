@@ -149,64 +149,6 @@ update is required because profiles are fetched remotely.
 
 ---
 
-## Install
-
-**Release v1.0.17**: download `lara-f2.ipa` and `lara-f2.ipa.sha256` from
-[GitHub Releases](https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.17).
-
-```bash
-shasum -a 256 lara-f2.ipa
-# compare with lara-f2.ipa.sha256
-```
-
-The attached IPA is an **unsigned** Release build (`com.roooot.lara`, version `1.0.17 (18)`).
-Re-sign it with your own team/bundle identifier (or build from source), then install with
-`devicectl`, AltStore, or TrollStore:
-
-```bash
-xcrun devicectl device install app --device <UDID> lara.app
-xcrun devicectl device process launch --device <UDID> <your.bundle.id>
-```
-
-Verify the SHA-256 before installing. On first launch, connect to the network once so the
-app can fetch and cache the signed profile for your exact device/build.
-
----
-
-## Build
-
-Requirements: macOS with Xcode and the iOS SDK; optional `ldid` for the upstream packaging
-script. The app target deploys to iOS 16.0+ and links `IOKit`.
-
-```bash
-# unsigned Release verification build
-xcodebuild -project lara.xcodeproj -scheme lara -configuration Release -sdk iphoneos \
-  -derivedDataPath /tmp/lara_dd build CODE_SIGNING_ALLOWED=NO
-
-# package IPA
-rm -rf /tmp/lara_pkg && mkdir -p /tmp/lara_pkg/Payload
-cp -R /tmp/lara_dd/Build/Products/Release-iphoneos/lara.app /tmp/lara_pkg/Payload/
-(cd /tmp/lara_pkg && zip -qry lara-f2.ipa Payload)
-shasum -a 256 lara-f2.ipa > lara-f2.ipa.sha256
-```
-
-Localization and marker verification on the built app:
-
-```bash
-APP=/tmp/lara_dd/Build/Products/Release-iphoneos/lara.app
-plutil -p "$APP/Info.plist" | grep -E 'CFBundleShortVersionString|CFBundleVersion'
-plutil -lint "$APP/zh-Hans.lproj/Localizable.strings" "$APP/zh-Hant.lproj/Localizable.strings" "$APP/vi.lproj/Localizable.strings"
-strings -a "$APP/lara" | grep -c 'Language Changed'    # marker present
-strings -a "$APP/lara" | grep -c 'PROFILE SELECTED'    # marker present
-```
-
-See [docs/BUILD.md](docs/BUILD.md) for signed device builds, CLI test modes (`-primtest`,
-`-captest`, `-rcdump3`, `-profiletest`, `-profilenet`, `-lifetest`, `-sysinit`, `-doubleinit`)
-and the device safety checklist. `ipabuild.sh` and `scripts/build_ipa.sh` are retained for
-provenance.
-
----
-
 ## Repository layout
 
 ```
@@ -263,6 +205,18 @@ scripts/, lara.xcodeproj        build files
   Terminus credits above. License copy: `lara/classes/fluidity/LICENSE_Fluidity_GPL-3.0.txt`;
   notice: `lara/classes/fluidity/NOTICE_Fluidity.txt`. AGPL-3.0 and GPL-3.0 are compatible
   under AGPL-3.0 section 13.
+* **Cylinder-Reborn / Cylinder** — feature/tweak logic, bundled Lua effect scripts and UI
+  adapted from [ryannair05/Cylinder-Reborn](https://github.com/ryannair05/Cylinder-Reborn)
+  (MIT), originally Cylinder by Reed Weichler (rweichler, MIT). Credits: Ryan Nair
+  (ryannair05, Cylinder-Reborn maintainer), Reed Weichler (rweichler, original Cylinder),
+  bundled script contributors Beta382, JGTweaks, KnifeOfPi, Qaanol, ViktorX11, cylgom,
+  gertab, r_idn, supermamon (plus contributors whose scripts are in
+  `CylinderBundledScripts.json`). Embedded Lua 5.5.1 is Copyright (c) 1994-2026 Lua.org,
+  PUC-Rio (MIT). License copies: `lara/classes/cylinder/LICENSE_Cylinder_MIT.txt`,
+  `LICENSE_Lua_MIT.txt`; notice: `lara/classes/cylinder/NOTICE_Cylinder.txt`.
+  Documented limitation: live SpringBoard per-frame Lua animation is not applied via the
+  current RemoteCall-only primitives; the in-app Lua preview, catalog, prefs and
+  SpringBoard hook-point probe/visibility hook work.
 * **libkrw** — libkrw-style kernel R/W API conventions.
 * **CVE-2026-132412** — public decmpfs uninitialized-page leak writeup
   (<https://willenborg.dev/blog/missed-a-spot/>), used as a KASLR slide oracle where the
@@ -276,22 +230,29 @@ scripts/, lara.xcodeproj        build files
 **Licenses:** lara-f2 is distributed under the **GNU Affero General Public License v3.0**
 (see [LICENSE](LICENSE)). The Terminus-derived compiler-clone transport is **GPL-3.0**
 (`lara/kexploit/LICENSE_Terminus.txt`). The Cyanide ports are **AGPL-3.0** (license copies in
-`lara/classes/cyanide_*/`), and the Fluidity port is **GPL-3.0**
-(`lara/classes/fluidity/LICENSE_Fluidity_GPL-3.0.txt`); see `PORT_NOTES.md` for attribution.
+`lara/classes/cyanide_*/`), the Fluidity port is **GPL-3.0**
+(`lara/classes/fluidity/LICENSE_Fluidity_GPL-3.0.txt`), and the Cylinder-Reborn/Cylinder
+port plus embedded Lua 5.5.1 are **MIT** (`lara/classes/cylinder/LICENSE_Cylinder_MIT.txt`,
+`LICENSE_Lua_MIT.txt`, `NOTICE_Cylinder.txt`); see `PORT_NOTES.md` for attribution.
 Third-party components retain their licenses under
 `lara/licenses/`: ChOma (MIT), XPF (MIT), `libgrabkernel2` (MIT), RootHideManagerApp (MIT).
 
 ---
 
-## Known issues & limitations (v1.0.29)
+## Known issues & limitations (v1.0.30)
 
-- **App black screen / frozen after respring, close, or reopen (issues #45, #43, #55, #80, #94).**
-  v1.0.29 restores the original target thread's JOP flag and exception action immediately
-  after the synthetic RemoteCall worker takes over (instead of leaving SpringBoard's main
-  thread modified for the whole session), and quiesces/detaches ported Cyanide RemoteCall
-  users (NSBar/StatBar/NiceBar) before lifecycle teardown. This targets the NSBar/main-thread
-  freeze and phantom-app symptom; retest on affected devices is still required. Workaround
-  if a session still wedges: reboot before starting a new session.
+- **Background/foreground freeze (issues #45, #43, #55, #80, #94).** v1.0.30 no longer tears
+  down the kernel exploit, socket carrier or SpringBoard RemoteCall worker when lara is
+  backgrounded, and no longer reruns `ds_run()` on every foreground transition. Backgrounding
+  now only waits for in-flight Cyanide RemoteCall ticks to finish and quiesces new ticks; the
+  same session resumes on foreground. `RemoteCall` also restores the target task state even
+  if `procbypid` transiently fails. Retest on affected devices is still required; if a
+  session still wedges, reboot before starting a new session.
+- **Cylinder live animation.** The Cylinder-Reborn port ships the embedded Lua 5.5.1 runtime,
+  all 62 bundled effects, catalog/prefs/formulas/script viewer and in-app Lua preview. Live
+  SpringBoard per-frame Lua animation is not applied via current RemoteCall-only primitives;
+  the SpringBoard screen probes hook points and installs only the supporting visibility hook,
+  with no fake success.
 - **Slide pin / ANE carrier failures (issues #35, #56, #60, #66, #75, #76, #87, #91).**
   v1.0.29 ships native per-subtype F2 carrier templates for subtype 5 (h14), 6 (h15, fixed
   symbol grouping), 7 (h16), 9 (h17) and 10/11 (h18) with per-family fallback and always-on

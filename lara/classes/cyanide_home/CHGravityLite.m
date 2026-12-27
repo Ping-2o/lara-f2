@@ -416,6 +416,11 @@ static uint64_t gl_snapshot_for_view(uint64_t view,
     if (!r_is_objc_ptr(snapshot)) {
         snapshot = gl_safe_msg(view, "snapshotViewAfterScreenUpdates:", afterUpdates ? 1 : 0, 0, 0, 0);
     }
+    if (!r_is_objc_ptr(snapshot)) {
+        // iOS 27 can refuse a non-updating snapshot for a freshly laid out
+        // icon; retry once with afterScreenUpdates:YES.
+        snapshot = gl_safe_msg(view, "snapshotViewAfterScreenUpdates:", 1, 0, 0, 0);
+    }
     if (!r_is_objc_ptr(snapshot)) return 0;
     gl_set_rect(snapshot, "setFrame:", frame);
     return snapshot;
@@ -424,26 +429,32 @@ static uint64_t gl_snapshot_for_view(uint64_t view,
 static uint64_t gl_overlay_for_list_view(uint64_t listView, GL_CGRect *overlayFrameOut)
 {
     uint64_t window = gl_view_window(listView);
-    if (!r_is_objc_ptr(window)) return 0;
+    if (!r_is_objc_ptr(window)) { ch_logf("[GRAVITY] overlay: listView has no window\n"); return 0; }
 
     GL_CGRect listBounds;
     GL_CGRect overlayFrame;
     GL_CGRect windowBounds;
-    if (!gl_get_rect(listView, "bounds", &listBounds) || !gl_rect_valid(listBounds)) return 0;
-    if (!gl_get_rect(window, "bounds", &windowBounds) || !gl_rect_valid(windowBounds)) return 0;
+    if (!gl_get_rect(listView, "bounds", &listBounds) || !gl_rect_valid(listBounds)) {
+        ch_logf("[GRAVITY] overlay: listView bounds invalid\n"); return 0;
+    }
+    if (!gl_get_rect(window, "bounds", &windowBounds) || !gl_rect_valid(windowBounds)) {
+        ch_logf("[GRAVITY] overlay: window bounds invalid\n"); return 0;
+    }
     if (!gl_convert_rect_to_view(listView, listBounds, window, &overlayFrame) ||
         !gl_rect_valid(overlayFrame)) {
+        ch_logf("[GRAVITY] overlay: convertRect failed list=%.0fx%.0f\n", listBounds.w, listBounds.h);
         return 0;
     }
 
     GL_CGRect clippedFrame = gl_rect_intersection(overlayFrame, windowBounds);
     if (!gl_rect_valid(clippedFrame) || clippedFrame.w < overlayFrame.w * 0.5) {
+        ch_logf("[GRAVITY] overlay: clipped frame invalid %.0fx%.0f\n", clippedFrame.w, clippedFrame.h);
         return 0;
     }
     overlayFrame = clippedFrame;
 
     uint64_t overlay = gl_view_with_frame(overlayFrame);
-    if (!r_is_objc_ptr(overlay)) return 0;
+    if (!r_is_objc_ptr(overlay)) { ch_logf("[GRAVITY] overlay: UIView initWithFrame failed\n"); return 0; }
     gl_set_integer(overlay, "setTag:", kGravityLiteOverlayTag);
     gl_set_bool(overlay, "setClipsToBounds:", true);
     gl_set_bool(overlay, "setUserInteractionEnabled:", false);
@@ -455,18 +466,29 @@ static uint64_t gl_overlay_for_list_view(uint64_t listView, GL_CGRect *overlayFr
 static uint64_t gl_overlay_for_list_view_ios26_legacy(uint64_t listView, GL_CGRect *overlayFrameOut)
 {
     uint64_t window = gl_view_window(listView);
+    if (!r_is_objc_ptr(window)) {
+        // Direct-window fallback passes a UIWindow as the root; a UIWindow's
+        // -window can be nil/itself depending on iOS version, so use it as
+        // the overlay host directly.
+        window = listView;
+    }
     if (!r_is_objc_ptr(window)) return 0;
 
     GL_CGRect listBounds;
     GL_CGRect overlayFrame;
-    if (!gl_get_rect(listView, "bounds", &listBounds) || !gl_rect_valid(listBounds)) return 0;
-    if (!gl_convert_rect_to_view(listView, listBounds, window, &overlayFrame) ||
-        !gl_rect_valid(overlayFrame)) {
+    if (!gl_get_rect(listView, "bounds", &listBounds) || !gl_rect_valid(listBounds)) {
+        ch_logf("[GRAVITY] live overlay: root bounds invalid\n"); return 0;
+    }
+    if (listView == window) {
+        overlayFrame = listBounds;
+    } else if (!gl_convert_rect_to_view(listView, listBounds, window, &overlayFrame) ||
+               !gl_rect_valid(overlayFrame)) {
+        ch_logf("[GRAVITY] live overlay: convertRect failed\n");
         return 0;
     }
 
     uint64_t overlay = gl_view_with_frame(overlayFrame);
-    if (!r_is_objc_ptr(overlay)) return 0;
+    if (!r_is_objc_ptr(overlay)) { ch_logf("[GRAVITY] live overlay: UIView init failed\n"); return 0; }
     gl_set_bool(overlay, "setClipsToBounds:", true);
     gl_set_bool(overlay, "setUserInteractionEnabled:", false);
     r_msg2_main(window, "addSubview:", overlay, 0, 0, 0);
@@ -752,6 +774,10 @@ static bool gl_list_has_icon_views(uint64_t listView, uint64_t iconViewCls)
 static uint64_t gl_usable_icon_list_candidate(uint64_t candidate, uint64_t iconViewCls)
 {
     if (!r_is_objc_ptr(candidate)) return 0;
+    // Reject scroll indicators / tiny helper views that happen to expose one
+    // icon-view-like child (reporter log showed a 23x743 candidate on iOS 27).
+    GL_CGRect b;
+    if (!gl_get_rect(candidate, "bounds", &b) || !gl_rect_valid(b) || b.w < 100.0 || b.h < 100.0) return 0;
     return gl_list_has_icon_views(candidate, iconViewCls) ? candidate : 0;
 }
 
@@ -949,7 +975,10 @@ static bool gl_build_group_ios26_per_icon(uint64_t groups,
     enum { ICON_CAP = 256 };
     uint64_t iconViews[ICON_CAP] = {0};
     int iconCount = ch_collect_views_main(listView, iconViewCls, iconViews, ICON_CAP);
-    if (iconCount <= 0) return false;
+    if (iconCount <= 0) {
+        ch_logf("[GRAVITY] live: root has 0 SBIconViews\n");
+        return false;
+    }
 
     uint64_t icons = gl_new_remote("NSMutableArray");
     if (!r_is_objc_ptr(icons)) return false;
@@ -1109,31 +1138,28 @@ static bool gl_build_group_ios26_per_icon(uint64_t groups,
     return true;
 }
 
-static bool gl_build_group(uint64_t groups,
-                           uint64_t listView,
-                           uint64_t iconViewCls,
-                           CHGravityConfig config,
-                           bool isDock,
-                           bool useIOS26Path)
+static bool gl_build_group_snapshot(uint64_t groups,
+                                    uint64_t listView,
+                                    uint64_t iconViewCls,
+                                    CHGravityConfig config,
+                                    bool isDock)
 {
-    if (useIOS26Path) {
-        return gl_build_group_ios26_per_icon(groups,
-                                             listView,
-                                             iconViewCls,
-                                             config,
-                                             isDock);
-    }
-
     enum { ICON_CAP = 256 };
     uint64_t itemViews[ICON_CAP] = {0};
     uint32_t oldCollectSettle = r_settle_us(0);
     int iconCount = gl_icon_views_from_list(listView, iconViewCls, itemViews, ICON_CAP);
     r_settle_us(oldCollectSettle);
-    if (iconCount <= 0) return false;
+    if (iconCount <= 0) {
+        ch_logf("[GRAVITY] snapshot: list API returned 0 icon views.\n");
+        return false;
+    }
 
     GL_CGRect overlayFrame = {0};
     uint64_t overlay = gl_overlay_for_list_view(listView, &overlayFrame);
-    if (!r_is_objc_ptr(overlay)) return false;
+    if (!r_is_objc_ptr(overlay)) {
+        ch_logf("[GRAVITY] snapshot: overlay creation failed (iconViews=%d).\n", iconCount);
+        return false;
+    }
     // Keep this non-interactive. Gesture recognizers attached through
     // RemoteCall made startup slower and could pin live SBIconViews into the
     // overlay corner by fighting SpringBoard's own gesture/layout machinery.
@@ -1156,6 +1182,7 @@ static bool gl_build_group(uint64_t groups,
     }
 
     int added = 0;
+    int snapshotFails = 0;
     uint32_t oldSettle = r_settle_us(0);
     GL_CGRect overlayBounds = {0.0, 0.0, overlayFrame.w, overlayFrame.h};
     int largeItemCount = 0;
@@ -1205,7 +1232,10 @@ static bool gl_build_group(uint64_t groups,
                                                      iconInOverlay,
                                                      false,
                                                      false);
-            if (!r_is_objc_ptr(snapshot)) continue;
+            if (!r_is_objc_ptr(snapshot)) {
+                snapshotFails++;
+                continue;
+            }
             r_msg2_main(overlay, "addSubview:", snapshot, 0, 0, 0);
             physicsItem = snapshot;
         }
@@ -1216,6 +1246,8 @@ static bool gl_build_group(uint64_t groups,
     r_settle_us(oldSettle);
 
     if (added <= 0) {
+        ch_logf("[GRAVITY] snapshot: no snapshots captured (icons=%d snapshotFails=%d).\n",
+               iconCount, snapshotFails);
         gl_restore_live_items(liveItems, liveParents, liveFrames);
         r_msg2_main(overlay, "removeFromSuperview", 0, 0, 0, 0);
         gl_release(overlay);
@@ -1318,7 +1350,22 @@ static bool gl_build_group(uint64_t groups,
     return true;
 }
 
-bool ch_gravity_stop(void)
+static bool gl_build_group(uint64_t groups,
+                           uint64_t listView,
+                           uint64_t iconViewCls,
+                           CHGravityConfig config,
+                           bool isDock,
+                           bool useIOS26Path)
+{
+    if (useIOS26Path) {
+        return gl_build_group_ios26_per_icon(groups, listView, iconViewCls, config, isDock);
+    }
+    if (gl_build_group_snapshot(groups, listView, iconViewCls, config, isDock)) return true;
+    ch_logf("[GRAVITY] Snapshot capture failed; trying live-icon fallback...\n");
+    return gl_build_group_ios26_per_icon(groups, listView, iconViewCls, config, isDock);
+}
+
+static bool gl_gravity_stop_inner(void)
 {
     __atomic_store_n(&s_gravity_ptr_count, 0, __ATOMIC_SEQ_CST);
     memset(s_gravity_ptrs, 0, sizeof(s_gravity_ptrs));
@@ -1389,7 +1436,16 @@ bool ch_gravity_stop(void)
     return true;
 }
 
-bool ch_gravity_apply(CHGravityConfig config)
+bool ch_gravity_stop(void)
+{
+    int oldMode = r_settle_get_mode();
+    r_settle_set_mode(2);
+    bool ok = gl_gravity_stop_inner();
+    r_settle_set_mode(oldMode);
+    return ok;
+}
+
+static bool gl_gravity_apply_inner(CHGravityConfig config)
 {
     if (config.magnitude <= 0.0) config.magnitude = 1.0;
     if (config.bounce < 0.0) config.bounce = 0.0;
@@ -1414,8 +1470,12 @@ bool ch_gravity_apply(CHGravityConfig config)
         return false;
     }
     int iosMajor = gl_remote_ios_major();
-    bool ios26Detected = iosMajor >= 26;
+    bool ios26Detected = iosMajor == 26;
     bool ios17Detected = iosMajor == 17;
+    // iOS 27 changed the SpringBoard icon-list hierarchy that the live-icon
+    // path walks; use the generic snapshot/overlay path there instead of
+    // failing the whole apply. (The snapshot path still moves the real icons
+    // via liveItems/liveParents and restores them on stop.)
     bool useLiveIconPath = ios26Detected || ios17Detected;
     ch_logf("[GRAVITY] Using iOS %d %s path.\n",
            iosMajor > 0 ? iosMajor : 0,
@@ -1530,7 +1590,8 @@ bool ch_gravity_apply(CHGravityConfig config)
     uint64_t currentListView = 0;
     bool homeListResolved = false;
     bool homeCaptureLogged = false;
-    for (int attempt = 0; attempt < 12 && !homeBuilt; attempt++) {
+    for (int attempt = 0; attempt < 3 && !homeBuilt; attempt++) {
+        if (attempt > 0) ch_logf("[GRAVITY] Retrying home screen capture (%d/3)...\n", attempt + 1);
         currentListView = gl_find_home_icon_list_view(ctrl, mgr, iconViewCls, false);
         if (r_is_objc_ptr(currentListView)) {
             homeListResolved = true;
@@ -1546,6 +1607,32 @@ bool ch_gravity_apply(CHGravityConfig config)
         }
         if (attempt == 0) ch_logf("[GRAVITY] Waiting for home screen icon list/window...\n");
         usleep(100000);
+    }
+
+    if (!homeBuilt) {
+        // Last-resort direct window capture: collect visible SBIconViews from
+        // the SpringBoard key window and move them into a full-window overlay.
+        // This bypasses the list-view selector hierarchy that changed on
+        // iOS 27 and returned only one icon view in reporter logs.
+        uint64_t appCls = r_class("UIApplication");
+        uint64_t app = r_is_objc_ptr(appCls) ? gl_safe_msg(appCls, "sharedApplication", 0, 0, 0, 0) : 0;
+        if (r_is_objc_ptr(app)) {
+            ch_logf("[GRAVITY] Direct window icon capture fallback...\n");
+            uint64_t wins = gl_safe_msg(app, "windows", 0, 0, 0, 0);
+            uint64_t wc = gl_array_count(wins);
+            if (wc > 64) wc = 64;
+            for (uint64_t wi = 0; wi < wc && !homeBuilt; wi++) {
+                uint64_t win = gl_array_object(wins, wi);
+                if (!r_is_objc_ptr(win)) continue;
+                uint64_t sample[4] = {0};
+                if (ch_collect_views_main(win, iconViewCls, sample, 4) <= 0) continue;
+                ch_logf("[GRAVITY] Direct window %llu has SBIconViews; capturing live icons...\n", (unsigned long long)wi);
+                if (gl_build_group_ios26_per_icon(groups, win, iconViewCls, config, false)) {
+                    built++;
+                    homeBuilt = true;
+                }
+            }
+        }
     }
 
     if (!homeBuilt) {
@@ -1587,6 +1674,18 @@ bool ch_gravity_apply(CHGravityConfig config)
     gl_release(groups);
     gl_release(state);
     return true;
+}
+
+bool ch_gravity_apply(CHGravityConfig config)
+{
+    // RemoteCall settle sleeps are useful for slow tweak chains but made the
+    // Gravity capture loop take ~55 s (1105 settles) before failing (#106
+    // follow-up). Disable settle sleeps for the duration of the apply.
+    int oldMode = r_settle_get_mode();
+    r_settle_set_mode(2);
+    bool ok = gl_gravity_apply_inner(config);
+    r_settle_set_mode(oldMode);
+    return ok;
 }
 
 bool ch_gravity_explosion(double force)

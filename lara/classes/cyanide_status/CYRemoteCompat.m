@@ -34,6 +34,7 @@ static pthread_mutex_t gCYCacheLock = PTHREAD_MUTEX_INITIALIZER;
 static useconds_t gCYSettleUS = 0;
 static int gCYSettleMode = 0;
 static bool gCYVarRW = false;
+static bool gCYQuiesced = false;
 static bool gCYLastCallOK = false;
 static bool gCYLastMainOK = false;
 static bool gCYLastMainSent = false;
@@ -142,9 +143,28 @@ void cy_clear_external_proc(void)
     pthread_mutex_lock(&gCYProcLock);
     gCYProc = nil;
     gCYProcOwned = false;
+    gCYQuiesced = false;
     cy_cache_clear();
     gCYLastCallOK = false;
     pthread_mutex_unlock(&gCYProcLock);
+    pthread_mutex_unlock(&gCYCallLock);
+}
+
+// Wait for any in-flight ported RemoteCall (NSBar/StatBar timers etc.) and
+// block new calls without destroying the SpringBoard RemoteCall session.
+// The exploit/KRW state and the synthetic RemoteCall worker survive app
+// backgrounding; only the app's timer run loop is suspended by iOS.
+void cy_quiesce_external_proc(void)
+{
+    pthread_mutex_lock(&gCYCallLock);
+    gCYQuiesced = true;
+    pthread_mutex_unlock(&gCYCallLock);
+}
+
+void cy_resume_external_proc(void)
+{
+    pthread_mutex_lock(&gCYCallLock);
+    gCYQuiesced = false;
     pthread_mutex_unlock(&gCYCallLock);
 }
 
@@ -174,7 +194,7 @@ static uint64_t r_call_stable(int timeout, const char *fnName,
     }
     pthread_mutex_lock(&gCYCallLock);
     RemoteCall *proc = gCYProc;
-    if (!proc) {
+    if (!proc || gCYQuiesced) {
         pthread_mutex_unlock(&gCYCallLock);
         t_last_ok = false;
         gCYLastCallOK = false;
@@ -206,7 +226,7 @@ uint64_t do_remote_call_stable_addr(int timeout, uint64_t pcAddr, const char *na
 {
     pthread_mutex_lock(&gCYCallLock);
     RemoteCall *proc = gCYProc;
-    if (!proc) {
+    if (!proc || gCYQuiesced) {
         pthread_mutex_unlock(&gCYCallLock);
         t_last_ok = false;
         gCYLastCallOK = false;
@@ -299,6 +319,7 @@ void abandon_remote_call(void)
 
 bool remote_call_has_local_state(void) { return gCYProc != nil; }
 void remote_call_set_next_init_target_threads(const char *process, int count) { (void)process; (void)count; }
+void remote_call_set_next_init_original_thread(void) { rc_set_next_init_no_synthetic(1); }
 void remote_call_set_verbose(bool on) { (void)on; }
 int remote_call_last_init_injected(void) { return 1; }
 uint64_t remote_call_last_init_trap_ms(void) { return 0; }

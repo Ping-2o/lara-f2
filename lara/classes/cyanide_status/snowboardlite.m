@@ -14,8 +14,21 @@ NSString * const kSnowBoardLiteThemeBuiltinIOS6 = @"builtin-ios6";
 
 static NSString *sbl_builtin_ios6_path(void)
 {
-    return [[NSBundle mainBundle].bundlePath
-        stringByAppendingPathComponent:@"Themes-iOS6.plist"];
+    NSBundle *bundle = [NSBundle mainBundle];
+    NSString *path = [bundle pathForResource:@"Themes-iOS6" ofType:@"plist"];
+    if (path.length > 0) return path;
+    // Synchronized Xcode groups can preserve the source subfolder; check the
+    // common locations as a fallback before reporting the theme missing.
+    NSArray<NSString *> *rel = @[
+        @"Themes-iOS6.plist",
+        @"classes/cyanide_status/Themes-iOS6.plist",
+        @"lara/classes/cyanide_status/Themes-iOS6.plist"
+    ];
+    for (NSString *r in rel) {
+        NSString *p = [bundle.bundlePath stringByAppendingPathComponent:r];
+        if ([NSFileManager.defaultManager fileExistsAtPath:p]) return p;
+    }
+    return [bundle.bundlePath stringByAppendingPathComponent:@"Themes-iOS6.plist"];
 }
 
 static NSDictionary<NSString *, NSData *> *sbl_load_plist_theme(NSString *plistPath)

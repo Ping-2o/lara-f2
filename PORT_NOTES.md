@@ -1484,3 +1484,213 @@ lara's existing `RemoteCall` primitives, not copied from Fluidity's
   The temporary `TweaksView.swift` edit was reverted; shared files remain
   untouched in the commit.
 - Restricted upstream exploit-name token check over the added files: zero matches.
+
+---
+
+# Cylinder (port/cylinder)
+
+Ported from **Cylinder-Reborn** by Ryan Nair (`ryannair05/Cylinder-Reborn`, branch
+`master`, MIT) — originally Cylinder by Reed Weichler (`rweichler`) — plus the
+bundled Lua effect scripts (credited to Beta382, JGTweaks, KnifeOfPi, Qaanol,
+ViktorX11, cylgom, gertab, r_idn, rweichler, supermamon and contributors).
+Only feature/tweak logic, the bundled Lua scripts and UI were ported. **No
+Cylinder substrate/Theos hook runtime, jailbreak code, krw/remotecall/exploit
+code, or offset/compat gates are included.** SpringBoard access goes only
+through lara's existing `RemoteCall` primitive and the existing Cyanide Home
+`CHRemote` (`ch_r_*`) helper layer; file writes use lara's existing
+`lara_overwritefile` (sbx/VFS).
+
+## Files
+
+All new files live under `lara/classes/cylinder/` and
+`lara/views/tweaks/cylinder/` (auto-included by the Xcode synchronized root
+group; no `project.pbxproj` or bridging-header edit needed):
+
+- `lara/classes/cylinder/CLPageModel.{h,m}` — pure model of Cylinder's
+  `CylinderPageContext` staged/committed/dirty transform/position/alpha
+  semantics and synthetic icon grid (page + icons, row/column, max_icons/
+  max_columns/max_rows).
+- `lara/classes/cylinder/CLLuaView.{h,m}` — port of `lua_UIView.m`: Lua
+  view/layer metatable (`rotate`, `translate`, `scale`, `alpha`, `x/y`,
+  `width/height`, `center()`, `layer.x/y/width/height/transform`, `page[i]`,
+  `#page`, `subviews(page)`, `row/column`, `max_*`, `BASE_TRANSFORM`,
+  `PERSPECTIVE_DISTANCE`).
+- `lara/classes/cylinder/CLLuaRuntime.m` + `CylinderLua.h` — port of
+  `luastuff.m` onto embedded **Lua 5.5.1**: sandboxed libraries (no io/package,
+  dangerous os functions removed), relative `dofile`/`loadfile` environment,
+  `print`/`popup` capture, per-frame script execution, failing-script removal,
+  randomized mode, validation API. Flat C API consumed by Swift via
+  `@_silgen_name` (no bridging-header edit).
+- `lara/classes/cylinder/lua_embed/` — Lua 5.5.1 source (single translation
+  unit `CLOneLuaLib.c` + headers/source fragments; MIT license in
+  `LICENSE_Lua_MIT.txt`).
+- `lara/classes/cylinder/CylinderBundledScripts.json` — all 75 Lua files from
+  Cylinder-Reborn `scripts/` (62 effect scripts + include helpers + EXAMPLE),
+  extracted at runtime to `Application Support/Cylinder/bundled/` preserving
+  folder/include layout. (README says 53 scripts; upstream master currently
+  has 62 effect scripts.)
+- `lara/classes/cylinder/CLSpringBoardBridge.{h,m}` — RemoteCall bridge on
+  `CHRemote` (`ch_r_class`/`ch_r_sel`/`ch_r_dlsym_call`): probes Cylinder's
+  SpringBoard hook points via `class_getInstanceMethod`/
+  `method_getImplementation`; installs/restores
+  `-[SBFolderView iconVisibilityHandling]` -> `NO` by substituting
+  `-[NSObject isProxy]`'s existing IMP via `method_setImplementation` (verified
+  readback, journaled per SpringBoard pid/boot session).
+- `lara/classes/cylinder/LICENSE_Cylinder_MIT.txt`,
+  `LICENSE_Lua_MIT.txt`, `NOTICE_Cylinder.txt` — MIT notices and full credits
+  (ryannair05, rweichler, script contributors, Lua) for Settings → Credits
+  wiring (bundled into the app).
+- `lara/views/tweaks/cylinder/CylinderTweaksView.swift` — hub (enable,
+  randomize, selected summary, links, credits/license).
+- `lara/views/tweaks/cylinder/CylinderCatalog.swift` — bundled catalog
+  extraction, user-script scan (`Documents/Cylinder`, `/Library/Cylinder`),
+  VFS import of `/Library/Cylinder` scripts, script validation (broken map).
+- `lara/views/tweaks/cylinder/CylinderPrefs.swift` — enabled/randomized/ordered
+  selected effects/formulas/selectedFormula (classic `effect`/`effectFolder`
+  dicts; exports `com.ryannair05.cylinder` plist dictionary).
+- `lara/views/tweaks/cylinder/CylinderEffectsView.swift` — ordered multi-select
+  effects list grouped by author, selection order badges, Clear, Validate All,
+  VFS import, search, broken indicator.
+- `lara/views/tweaks/cylinder/CylinderFormulasView.swift` — create/apply/delete
+  named formulas from the current selection.
+- `lara/views/tweaks/cylinder/CylinderScriptViewerView.swift` — script source
+  viewer + one-frame validator.
+- `lara/views/tweaks/cylinder/CylinderPreviewView.swift` — in-app interactive
+  page preview: runs selected real Lua scripts through embedded Lua 5.5.1 on a
+  synthetic 4×6 page (slider/animate/center/reset/seed), shows errors and
+  `print()`/`popup()` output.
+- `lara/views/tweaks/cylinder/CylinderSpringBoardBridge.swift` +
+  `CylinderSpringBoardView.swift` — RemoteCall readiness/init, hook-point
+  probe table, visibility hook install/restore, prefs plist write to
+  `/var/mobile/Library/Preferences/com.ryannair05.cylinder.plist`, and an
+  explicit limitations/hook-points section.
+
+## What works (verified)
+
+- Embedded Lua 5.5.1 runtime compiled into the app (arm64e build succeeds).
+- All **62 bundled effect scripts** load and run one synthetic frame cleanly in
+  a host test of the exact `CLPageModel`/`CLLuaView`/`CLLuaRuntime` sources
+  (`validate: 62 total, 0 failed`); `dofile("include/...")` and
+  `dofile("../rweichler/include/...")` resolve; `print`/`popup` captured; a
+  failing script is logged and removed (`alive=0`, error recorded).
+- Effect catalog + extraction, ordered multi-selection, formulas, prefs
+  persistence, validation, script viewer, and the live in-app Lua page preview.
+- SpringBoard RemoteCall probe + the visibility-hook install/restore via
+  existing `RemoteCall` IMP substitution (journaled; no exploit/offset code).
+- Prefs plist export via lara's existing `sbx`/`vfs` write path when ready.
+- Build: `xcodebuild -project lara.xcodeproj -scheme lara -configuration Release
+  -sdk iphoneos -derivedDataPath <temp> build CODE_SIGNING_ALLOWED=NO` →
+  `** BUILD SUCCEEDED **`. Built `lara.app` contains
+  `CylinderBundledScripts.json`, `LICENSE_Cylinder_MIT.txt`,
+  `LICENSE_Lua_MIT.txt`.
+
+## Limitation: live SpringBoard page-swipe animation is NOT applied
+
+Cylinder's tweak hooks SpringBoard (`SBFolderView`/`SBIconListView`/`SBIconView`/
+`SBFluidSwitcherViewController`) and runs Lua inside SpringBoard on every page
+scroll frame. lara's existing primitives are `RemoteCall` (call existing
+functions, read/write remote memory, substitute an IMP with another existing
+IMP) plus VFS/sbx file writes. There is **no persistent code-injection or
+dylib-loading primitive into SpringBoard**, and the embedded Lua runtime lives
+in lara's process, not SpringBoard's. Substituting IMPs with existing functions
+cannot express the per-frame scroll callback. The SpringBoard screen therefore
+does not pretend to apply animation; it probes the hook points and installs
+only the one supporting hook expressible today (`iconVisibilityHandling` ->
+`SBIconVisibilityHandlingNone`), clearly labelled as supporting-only.
+
+Exact hook points an in-SpringBoard runtime needs (all probed in-app):
+
+- `SBFolderView -scrollViewDidScroll:` — run Lua per visible page; modern path
+  `-getLeadingVisiblePageIndex:trailingVisiblePageIndex:`,
+  `-iconListViewForPageIndex:`, `-_scrollOffsetForPageAtIndex:`; legacy path
+  walks `SBIconScrollView` subviews (`SBIconListView`).
+- `SBIconListView -willRemoveSubview:`, `-didAddSubview:`,
+  `-setIconsNeedLayout` — attach/detach icon entries, restore before layout.
+- `SBFolderView -iconVisibilityHandling` /
+  `-updateVisibleColumnRangeWithTotalLists:columnsPerList:iconVisibilityHandling:`
+  — keep offscreen icons visible while transformed (the visibility hook above).
+- `SBIconView -prepareToCrossfadeImageWithView:anchorPoint:options:` /
+  `-cleanupAfterCrossfade` — crossfade/flying-icon hand-back.
+- `SBFluidSwitcherViewController
+  -_temporarilyHideMatchMovedZoomDownAnimationViewAnimated:` — hand-back hide.
+- `SpringBoard -applicationDidFinishLaunching:` — defer Lua init until
+  `UIScreen` is valid.
+- Darwin notification `com.ryannair05.cylinder/settingsChanged` — reload prefs
+  and scripts.
+- Scripts directory `/Library/Cylinder` (`folder/name.lua`, relative
+  `include/` via `dofile`); `performWhenScrollingEndsUsingBlock:` added on
+  `SBFolderView` (iOS 11+) for scroll-end cleanup.
+
+Preview geometry is a synthetic 4×6 grid (390×844) with CATransform3D corner
+projection approximating UIKit frames; scripts that depend on exact
+SpringBoard icon/layout frames may differ slightly in preview.
+
+## Integration snippets (shared files untouched)
+
+Add to `lara/views/tweaks/TweaksView.swift` (SpringBoard section, alongside
+Fluidity, or under Cyanide Ports):
+
+```swift
+NavigationLink("Cylinder", destination: CylinderTweaksView(mgr: mgr))
+    .disabled(!mgr.dsready)
+```
+
+No bridging-header change is required (`CylinderLuaAPI.swift` /
+`CylinderSpringBoardBridge.swift` bind the C API with `@_silgen_name`; the
+bridge uses the already-imported `CHRemote` functions). No `project.pbxproj`
+change is required (synchronized group). New UI strings use `L()` and fall
+back to English; no localization file edits were made. Optional credits row
+for `lara/views/app/settings/CreditsView.swift`:
+
+```swift
+LinkCreditCell(name: "Ryan Nair / Reed Weichler", description: "Cylinder-Reborn (MIT)", url: "https://github.com/ryannair05/Cylinder-Reborn") {
+    LinkCreditIcon(url: "https://github.com/ryannair05.png")
+}
+```
+
+## License / credits
+
+Cylinder-Reborn and Cylinder are MIT: Copyright (c) 2014 Reed Weichler,
+Copyright (c) 2021-2026 Ryan Nair. Embedded Lua 5.5.1 is Copyright © 1994-2026
+Lua.org, PUC-Rio, MIT.
+
+Upstream credits (also in `lara/classes/cylinder/NOTICE_Cylinder.txt`, copied
+into the app bundle, ready for the device agent to wire into Settings →
+Credits):
+
+- **Ryan Nair (ryannair05)** — Cylinder-Reborn maintainer —
+  https://github.com/ryannair05
+- **Reed Weichler (rweichler)** — original Cylinder author —
+  https://github.com/rweichler
+- **Bundled Lua effect script contributors**: Beta382, JGTweaks, KnifeOfPi,
+  Qaanol, ViktorX11, cylgom, gertab, r_idn, rweichler, supermamon, and any
+  other contributors whose scripts are included in
+  `CylinderBundledScripts.json` (each script retains its own header comments).
+- **Lua 5.5.1** — Lua.org, PUC-Rio — https://www.lua.org
+
+The Cylinder hub's "Credits & License" section already shows these credits
+in-app. Full MIT texts are in `lara/classes/cylinder/LICENSE_Cylinder_MIT.txt`
+and `LICENSE_Lua_MIT.txt`; the structured notice with suggested
+`LinkCreditCell` wiring for `CreditsView.swift` is
+`lara/classes/cylinder/NOTICE_Cylinder.txt` (all three are bundled into the
+app).
+
+## Verification notes
+
+- Restricted upstream exploit-name token check over added files: zero matches.
+- No hardcoded kernel/process offsets, SPTM/AMFI references, or compatibility
+  gates in added files.
+- Shared files (`TweaksView.swift`, `lara.swift`, `lara-Bridging-Header.h`,
+  localization, `README.md`, `project.pbxproj`) unchanged.
+
+## v1.0.30 integration
+
+- Merged `port/cylinder` (commit `6883a8d`) into `main` for v1.0.30.
+- Added the **Tweaks → SpringBoard → Cylinder** hub link with the `mgr.dsready` readiness guard.
+- Wired Cylinder-Reborn credits into built-in **Settings → Credits** (`ryannair05`,
+  `rweichler`, script contributors `Beta382`, `JGTweaks`, `KnifeOfPi`, `Qaanol`,
+  `ViktorX11`, `cylgom`, `gertab`, `r_idn`, `supermamon`, and embedded Lua 5.5.1) plus the
+  MIT license notice text. License/notice files remain bundled in `lara.app`.
+- Limitation unchanged and stated in-app/README: live SpringBoard per-frame Lua animation is
+  not applied with current RemoteCall-only primitives; hook-point probing/visibility hook,
+  catalog, prefs, script viewer and in-app Lua preview are available.

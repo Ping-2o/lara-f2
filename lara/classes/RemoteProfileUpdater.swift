@@ -49,10 +49,13 @@ final class RemoteProfileUpdater {
     private var startupCompleted = false
     private var startupResultValue = false
 
+    private static let cacheMetaVersion = 2
+
     private struct CacheMeta {
         let appTag: String
         let fetchedAt: TimeInterval
         let ttl: TimeInterval
+        let version: Int
 
         func expired(now: TimeInterval = Date().timeIntervalSince1970) -> Bool {
             return now >= fetchedAt + ttl
@@ -129,12 +132,13 @@ final class RemoteProfileUpdater {
               let fetched = Double(values["fetched"] ?? ""),
               let ttl = Double(values["ttl"] ?? ""),
               fetched > 0, ttl > 0 else { return nil }
-        return CacheMeta(appTag: app, fetchedAt: fetched, ttl: ttl)
+        let version = Int(values["v"] ?? "") ?? 0
+        return CacheMeta(appTag: app, fetchedAt: fetched, ttl: ttl, version: version)
     }
 
     private func writeMeta(_ meta: CacheMeta, to url: URL) {
-        let text = String(format: "app=%@\nfetched=%.0f\nttl=%.0f\n",
-                          meta.appTag, meta.fetchedAt, meta.ttl)
+        let text = String(format: "v=%d\napp=%@\nfetched=%.0f\nttl=%.0f\n",
+                          meta.version, meta.appTag, meta.fetchedAt, meta.ttl)
         try? text.write(to: url, atomically: true, encoding: .utf8)
     }
 
@@ -147,8 +151,51 @@ final class RemoteProfileUpdater {
     }
 
     private func negativeTTL() -> TimeInterval {
-        // 12..24h random negative cache for 404/unsupported builds.
-        return TimeInterval(Int.random(in: 12...24) * 3600)
+        // Keep a short negative cache only for a current-version/current-build
+        // 404. A profile published shortly afterwards must become reachable on
+        // the next launch (old builds cached 12-24h and could strand devices
+        // across app updates/reboots, #109).
+        return 900
+    }
+
+    private func purgeStaleCacheArtifacts(appTag: String) {
+        let p: String = {
+            let (machine, build, _) = currentIdentity()
+            return machine.withCString { m in
+                build.withCString { b in String(cString: lara_profile_cached_path(m, b)) }
+            }
+        }()
+        let dir = URL(fileURLWithPath: p).deletingLastPathComponent()
+        let fm = FileManager.default
+        guard let items = try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil) else { return }
+        var removed = 0
+        for url in items {
+            let name = url.lastPathComponent
+            guard name.hasSuffix(".negative") || name.hasSuffix(".meta") || name.hasSuffix(".etag") else { continue }
+            let meta = readMeta(url)
+            if name.hasSuffix(".negative") {
+                // A negative marker is valid only for the exact current app
+                // version/build and current cache format; anything older is
+                // ignored and deleted on startup.
+                if meta == nil || meta!.version != Self.cacheMetaVersion || meta!.appTag != appTag {
+                    try? fm.removeItem(at: url)
+                    removed += 1
+                }
+            } else if name.hasSuffix(".meta") {
+                if let meta, meta.appTag != appTag || meta.version != Self.cacheMetaVersion {
+                    // Do not delete the profile body: keep it as offline
+                    // fallback; startup will force one unconditional refresh.
+                    try? fm.removeItem(at: url)
+                    let etag = url.deletingLastPathComponent().appendingPathComponent(url.lastPathComponent.replacingOccurrences(of: ".meta", with: ".etag"))
+                    try? fm.removeItem(at: etag)
+                    removed += 1
+                }
+            }
+        }
+        if removed > 0 {
+            print("[remote] cache migration removed=\(removed) appTag=\(appTag)")
+            fflush(stdout)
+        }
     }
 
     private func verifySigned(_ data: Data, machine: String, build: String, apply: Bool = false) -> (Bool, String) {
@@ -318,7 +365,8 @@ final class RemoteProfileUpdater {
                 if cok {
                     writeMeta(CacheMeta(appTag: currentAppTag(),
                                         fetchedAt: Date().timeIntervalSince1970,
-                                        ttl: profileTTL()), to: paths.meta)
+                                        ttl: profileTTL(),
+                                        version: Self.cacheMetaVersion), to: paths.meta)
                     try? FileManager.default.removeItem(at: paths.negative)
                     return (true, "etag-hit")
                 }
@@ -374,7 +422,8 @@ final class RemoteProfileUpdater {
                 try url.write(to: paths.source, atomically: true, encoding: .utf8)
                 writeMeta(CacheMeta(appTag: currentAppTag(),
                                     fetchedAt: Date().timeIntervalSince1970,
-                                    ttl: profileTTL()), to: paths.meta)
+                                    ttl: profileTTL(),
+                                    version: Self.cacheMetaVersion), to: paths.meta)
                 try? FileManager.default.removeItem(at: paths.negative)
             } catch {
                 print("[remote] cache write failed: \(error.localizedDescription)")
@@ -411,7 +460,10 @@ final class RemoteProfileUpdater {
             return startupResultValue
         }
         let result = resolveProfileForStartupLocked()
-        startupCompleted = true
+        // Only latch success: a transient network failure at launch (for
+        // example right after a reboot/panic while Wi-Fi is still coming up)
+        // must be retryable without killing the app (#109).
+        startupCompleted = result
         startupResultValue = result
         return result
     }
@@ -423,6 +475,7 @@ final class RemoteProfileUpdater {
         let paths = cachePaths(machine: machine, build: build)
         let appTag = currentAppTag()
         let now = Date().timeIntervalSince1970
+        purgeStaleCacheArtifacts(appTag: appTag)
         let (cok, cerr) = verifyCached(machine: machine, build: build)
 
         if cok {
@@ -482,15 +535,16 @@ final class RemoteProfileUpdater {
         }
 
         if let neg = readMeta(paths.negative) {
-            if neg.appTag == appTag, !neg.expired(now: now) {
+            let current = neg.version == Self.cacheMetaVersion && neg.appTag == appTag && !neg.expired(now: now)
+            if current {
                 let remain = max(0, neg.fetchedAt + neg.ttl - now)
                 print("[remote] startup negative-cache hit machine=\(machine) build=\(build) remaining=\(Int(remain))s network_requests=\(requestCount() - startReq)")
                 fflush(stdout)
                 return false
             }
-            if neg.appTag != appTag {
-                try? FileManager.default.removeItem(at: paths.negative)
-            }
+            print("[remote] stale negative-cache ignored machine=\(machine) build=\(build) v=\(neg.version) app=\(neg.appTag)")
+            fflush(stdout)
+            try? FileManager.default.removeItem(at: paths.negative)
         }
 
         print("[remote] startup no valid cache machine=\(machine) build=\(build) err=\(cerr); fetching profile")
@@ -499,7 +553,7 @@ final class RemoteProfileUpdater {
         let delta = requestCount() - startReq
         if !r.ok, r.status.hasPrefix("not-found") {
             let negTTL = negativeTTL()
-            writeMeta(CacheMeta(appTag: appTag, fetchedAt: now, ttl: negTTL), to: paths.negative)
+            writeMeta(CacheMeta(appTag: appTag, fetchedAt: now, ttl: negTTL, version: Self.cacheMetaVersion), to: paths.negative)
             print("[remote] negative-cache stored machine=\(machine) build=\(build) ttl=\(Int(negTTL))s")
             fflush(stdout)
         }
@@ -524,7 +578,8 @@ final class RemoteProfileUpdater {
             if !r.ok, r.status.hasPrefix("not-found") {
                 self.writeMeta(CacheMeta(appTag: appTag,
                                          fetchedAt: Date().timeIntervalSince1970,
-                                         ttl: self.negativeTTL()), to: paths.negative)
+                                         ttl: self.negativeTTL(),
+                                         version: Self.cacheMetaVersion), to: paths.negative)
             }
             print("[remote] manual refresh result=\(r.ok ? 1 : 0) status=\(r.status) network_requests=\(delta)")
             fflush(stdout)

@@ -68,6 +68,42 @@ struct CreditsView: View {
                 LinkCreditCell(name: "RomashkaTea", description: "Fluidity animation speed tweak (GPL-3.0)", url: "https://github.com/RomashkaTea/Fluidity") {
                     LinkCreditIcon(url: "https://github.com/RomashkaTea.png")
                 }
+                LinkCreditCell(name: "Ryan Nair (ryannair05)", description: "Cylinder-Reborn maintainer (MIT)", url: "https://github.com/ryannair05/Cylinder-Reborn") {
+                    LinkCreditIcon(url: "https://github.com/ryannair05.png")
+                }
+                LinkCreditCell(name: "Reed Weichler (rweichler)", description: "Original Cylinder author (MIT)", url: "https://github.com/rweichler") {
+                    LinkCreditIcon(url: "https://github.com/rweichler.png")
+                }
+                LinkCreditCell(name: "Beta382", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/Beta382") {
+                    LinkCreditIcon(url: "https://github.com/Beta382.png")
+                }
+                LinkCreditCell(name: "JGTweaks", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/JGTweaks") {
+                    LinkCreditIcon(url: "https://github.com/JGTweaks.png")
+                }
+                LinkCreditCell(name: "KnifeOfPi", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/KnifeOfPi") {
+                    LinkCreditIcon(url: "https://github.com/KnifeOfPi.png")
+                }
+                LinkCreditCell(name: "Qaanol", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/Qaanol") {
+                    LinkCreditIcon(url: "https://github.com/Qaanol.png")
+                }
+                LinkCreditCell(name: "ViktorX11", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/ViktorX11") {
+                    LinkCreditIcon(url: "https://github.com/ViktorX11.png")
+                }
+                LinkCreditCell(name: "cylgom", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/cylgom") {
+                    LinkCreditIcon(url: "https://github.com/cylgom.png")
+                }
+                LinkCreditCell(name: "gertab", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/gertab") {
+                    LinkCreditIcon(url: "https://github.com/gertab.png")
+                }
+                LinkCreditCell(name: "r_idn", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/r-idn") {
+                    LinkCreditIcon(url: "https://github.com/r-idn.png")
+                }
+                LinkCreditCell(name: "supermamon", description: "Cylinder-Reborn Lua effects contributor", url: "https://github.com/supermamon") {
+                    LinkCreditIcon(url: "https://github.com/supermamon.png")
+                }
+                LinkCreditCell(name: "Lua", description: "Lua 5.5.1 embedded runtime (MIT)", url: "https://www.lua.org") {
+                    LinkCreditIcon(url: "https://github.com/lua.png")
+                }
                 LinkCreditCell(name: "0xjohnny", description: "Terminus ANE exploit (Fluidity lineage)", url: "https://github.com/0xjohnny") {
                     LinkCreditIcon(url: "https://github.com/0xjohnny.png")
                 }
@@ -93,7 +129,7 @@ struct CreditsView: View {
                     LinkCreditIcon(url: "https://github.com/Siguza.png")
                 }
                 Section(header: HeaderLabel(text: "License notices", icon: "doc.text")) {
-                    Text("lara-f2 is distributed under GNU AGPL-3.0. Ported Cyanide feature logic/UI is AGPL-3.0 (kolbicz/Cyanide). Ported Fluidity animation-speed logic/UI is GPL-3.0 (RomashkaTea/Fluidity), based on Terminus (0xjohnny, ecc521, forcequit, htrowii, weezerOSINT, Zword, Alfie CG, opa334, wh1te4ever, Siguza as applicable). Full license texts are bundled in the app and repository (LICENSE, LICENSE_Cyanide_*.txt, LICENSE_Fluidity_GPL-3.0.txt).")
+                    Text("lara-f2 is distributed under GNU AGPL-3.0. Ported Cyanide feature logic/UI is AGPL-3.0 (kolbicz/Cyanide). Ported Fluidity animation-speed logic/UI is GPL-3.0 (RomashkaTea/Fluidity), based on Terminus (0xjohnny, ecc521, forcequit, htrowii, weezerOSINT, Zword, Alfie CG, opa334, wh1te4ever, Siguza as applicable). Cylinder-Reborn and original Cylinder logic, bundled Lua effect scripts, and UI are MIT (Copyright (c) 2014 Reed Weichler; Copyright (c) 2021-2026 Ryan Nair), with script credits to Beta382, JGTweaks, KnifeOfPi, Qaanol, ViktorX11, cylgom, gertab, r_idn, rweichler and supermamon. Embedded Lua 5.5.1 is Copyright (c) 1994-2026 Lua.org, PUC-Rio, MIT. Full license texts are bundled in the app and repository (LICENSE, LICENSE_Cyanide_*.txt, LICENSE_Fluidity_GPL-3.0.txt, LICENSE_Cylinder_MIT.txt, LICENSE_Lua_MIT.txt, NOTICE_Cylinder.txt).")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }

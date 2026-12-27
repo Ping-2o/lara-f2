@@ -23,6 +23,21 @@ struct TweaksView: View {
                         .disabled(!mgr.vfsready)
                     NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
                         .disabled(!mgr.rcready)
+                    NavigationLink(destination: CylinderTweaksView(mgr: mgr)) {
+                        HStack {
+                            Text(L("Cylinder"))
+                            Spacer()
+                            Text(L("NOT WORKING"))
+                                .font(.caption2)
+                                .fontWeight(.semibold)
+                                .foregroundColor(.orange)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Color.orange.opacity(0.12))
+                                .clipShape(Capsule())
+                        }
+                    }
+                    .disabled(!mgr.dsready)
                 }
                 
                 Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {

@@ -50,6 +50,9 @@ extern "C" {
 // ---- session / lifecycle ------------------------------------------------
 void cy_set_external_proc(RemoteCall *proc);
 void cy_clear_external_proc(void);
+void cy_quiesce_external_proc(void);
+void cy_resume_external_proc(void);
+void cy_stop_all_status_overlays(void);
 void cy_set_var_rw(int ready);
 bool cy_prepare_var_rw(void);
 void log_user(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
@@ -61,6 +64,7 @@ int destroy_remote_call(void);
 void abandon_remote_call(void);
 bool remote_call_has_local_state(void);
 void remote_call_set_next_init_target_threads(const char *process, int count);
+void remote_call_set_next_init_original_thread(void);
 void remote_call_set_verbose(bool on);
 int remote_call_last_init_injected(void);
 uint64_t remote_call_last_init_trap_ms(void);

@@ -76,11 +76,14 @@ struct NSBarView: View {
         }
         .navigationTitle("NSBar")
         .onDisappear { timer?.invalidate(); timer = nil }
+        .onChange(of: mgr.rcready) { ready in
+            if !ready { timer?.invalidate(); timer = nil; running = false }
+        }
         .onAppear { cySyncVarRW(mgr) }
     }
 
     private func applyOnce() {
-        guard !inFlight, mgr.rcready, let proc = cyProcPtr(mgr) else {
+        guard !inFlight, mgr.rcready, !mgr.appInBackground, let proc = cyProcPtr(mgr) else {
             lastResult = L("RemoteCall on SpringBoard is not ready.")
             return
         }

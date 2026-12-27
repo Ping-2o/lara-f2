@@ -30,6 +30,12 @@ bool powercuff_apply(const char *level)
     // Match the v1.3.6 arm count for this daemon without changing the
     // launchd-oriented default or the shared RemoteCall safety checks.
     remote_call_set_next_init_target_threads("thermalmonitord", 2);
+    // #99: thermalmonitord's synthetic worker switch can fail (resumeFn
+    // returned an error and the synthetic guard never arrived), which then
+    // left the target exception action installed and made CPMSHelper look
+    // missing.  Use the original target thread for this short-lived session;
+    // the session is fully restored on destroy.
+    remote_call_set_next_init_original_thread();
     if (init_remote_call("thermalmonitord", false) != 0) {
         printf("[POWERCUFF] init_remote_call(thermalmonitord) failed\n");
         return false;
