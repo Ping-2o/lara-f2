@@ -17,3 +17,16 @@ __pycache__/
 
 # Release checksums
 *.ipa.sha256
+
+# Local agent continuity / investigation notes (kept local, not in PRs)
+/SYSTEM_PROMPT.md
+/AGENTS.md
+/PLAN.md
+/TASKS.md
+/STATUS.md
+/FIXES.md
+/DECISIONS.md
+/TESTING.md
+/RELEASE.md
+/docs/ARCHITECTURE.md
+/docs/INVESTIGATION_24A446.md
