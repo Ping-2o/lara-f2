@@ -179,23 +179,21 @@ struct ContentView: View {
             } else {
                 if selectedmethod == .hybrid {
                     LabeledContent(content: {
-                        if mgr.vfsready && mgr.sbxready {
+                        if mgr.vfsready {
                             Image(systemName: "checkmark.circle")
-                        } else if mgr.vfsrunning || mgr.sbxrunning {
+                        } else if mgr.vfsrunning {
                             HStack {
                                 Text("Running...")
                                 ProgressView()
                             }
-                        } else if (mgr.vfsattempted && mgr.vfsfailed) || (mgr.sbxattempted && mgr.sbxfailed) {
+                        } else if mgr.vfsattempted && mgr.vfsfailed {
                             Image(systemName: "xmark.circle")
                         }
                     }) {
-                        Button("Initialize System", action: {
-                            mgr.vfsinit { _ in
-                                mgr.sbxescape()
-                            }
+                        Button("Font Overwrite", action: {
+                            mgr.vfsinit()
                         })
-                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready))
+                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.vfsready)
                     }
                 }
                 
