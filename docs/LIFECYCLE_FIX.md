@@ -38,17 +38,19 @@ app was killed while the socket-carrier KRW was active, the kernel could also pa
 - `laramgr.respring()` now tears down KRW/RemoteCall first, shows the one-shot overlay,
   and auto-clears it after 2 s (also cleared on foreground). `respringview` loads the
   respring HTML only once via a Coordinator.
-- `laramgr.teardownForLifecycle(reason:)` runs on `scenePhase` `.inactive`/`.background`
+- `laramgr.teardownForLifecycle(reason:)` runs on `scenePhase` `.background`
   and `UIApplication.willTerminateNotification`:
   1. sets UI state unavailable (`dsready=false`, `rcready=false`, VFS/SBX false);
   2. destroys `RemoteCall` (`sbProc` and lazy `ytProc`) on a serial cleanup queue;
   3. calls `ds_fini()` → `krw_fini()` → `SOCKET_CARRIER DEINIT` (restores socket queue,
      closes fds, unmaps locked 16 KiB page, unloads ANE models);
-  4. waits (bounded 3 s semaphore) so teardown completes before suspension.
-- On foreground (`handleSceneBecameActive`) lara clears the respring overlay and, if it
-  was ready before backgrounding, re-runs `mgr.run()` (slide/cache validation via
-  `SLIDE_CACHE HIT/VERIFIED`, carrier re-init) and then re-initializes RemoteCall on the
-  current SpringBoard target.
+  4. waits (bounded 8 s semaphore) so teardown can complete before suspension.
+- Transient `.inactive` events preserve the session. On foreground, lara clears the
+  respring overlay but does **not** automatically re-run the kernel/ANE initialization or
+  RemoteCall. The user can tap Run again after the UI is back. This avoids starting another
+  kernel/ANE session during the foreground transition, which was associated with black
+  screen hangs after app switching. Teardown-related hangs are still possible and need
+  device logs to diagnose.
 - `ds_request_cancel()` / `krw_request_cancel()` cancel an in-flight exploit init loop;
   lifecycle teardown is deferred until `ds_run` exits, preventing carrier/init races.
 - `libkrw.m` installs fatal-signal cleanup handlers (`SIGSEGV/SIGBUS/SIGILL/SIGTRAP/
@@ -60,10 +62,9 @@ app was killed while the socket-carrier KRW was active, the kernel could also pa
 
 ## Device validation (`slopius/phase27/receipts/`)
 
-- `-lifetest` background/foreground cycles: `scene inactive` → `perform teardown begin` →
-  `cleanupQueue: destroy remote call done` → `ds_fini` → `SOCKET_CARRIER DEINIT PASS
-  queue_restored=1` → `scene active` → `SLIDE_CACHE HIT/VERIFIED` → `SOCKET_CARRIER ACTIVE`
-  → RemoteCall synthetic switch success. SpringBoard pid stayed stable (`37`).
+- Historical `-lifetest` receipts on the reference iPhone 16e recorded the former automatic
+  foreground re-init path. They do not validate the updated manual-restart behavior or the
+  iPhone 13 mini.
 - Respring test path: `mgr.respring()` runs the same synchronous teardown before showing
   the overlay; overlay is one-shot and auto-cleared.
 - Final device state after reboot: iOS 27.0 (24A435), booted/unlocked, no new kernel

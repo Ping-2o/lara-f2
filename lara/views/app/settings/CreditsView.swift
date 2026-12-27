@@ -17,6 +17,9 @@ struct CreditsView: View {
                 LinkCreditCell(name: "roooot", description: "Main Developer", url: "https://github.com/rooootdev") {
                     LinkCreditIcon(url: "https://github.com/rooootdev.png")
                 }
+                LinkCreditCell(name: "Rokirobo", description: "Reported and tested the lifecycle fix", url: "https://github.com/Rokirobo") {
+                    LinkCreditIcon(url: "https://github.com/Rokirobo.png")
+                }
                 LinkCreditCell(name: "wh1te4ever", description: "Made the kernel-exploit helper", url: "https://github.com/wh1te4ever") {
                     LinkCreditIcon(url: "https://github.com/wh1te4ever.png")
                 }

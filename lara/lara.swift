@@ -469,7 +469,11 @@ struct lara: App {
                 UIApplication.shared.endBackgroundTask(bgTask)
                 bgTask = .invalid
             }
-        }, reinitAfter: true, waitSeconds: 8.0)
+        // Avoid starting another kernel/ANE session during the foreground
+        // transition. The automatic re-init has been associated with a
+        // black-screen hang after a brief app switch. Teardown still runs in
+        // the background; the user can tap Run again once the UI is visible.
+        }, reinitAfter: false, waitSeconds: 8.0)
         print("[lifecycle] handlebg returned")
         fflush(stdout)
     }

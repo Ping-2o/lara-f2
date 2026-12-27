@@ -68,8 +68,9 @@ Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
   the synthetic worker/socket carrier, the 27.0 namecache **File Manager**, **APFS**
   chown/mode, **App Decrypt** via `vm_map_copy` rewrite, **OTA/ScreenTime** through
   `disabled.plist` + VFS, and the upstream lara customization tweaks.
-* **Lifecycle / respring** — background/inactive/respring tears down the socket carrier and
-  RemoteCall synchronously and re-initializes cleanly on foreground; the respring overlay is
+* **Lifecycle / respring** — transient inactive events preserve the session. Backgrounding
+  tears down the socket carrier and RemoteCall; returning to the app does not automatically
+  re-run the kernel/ANE initialization. Tap Run again when needed. The respring overlay is
   one-shot; repeated Initialize/SBX calls are idempotent in-process.
 * **Stats page** — the Worker counts profile/index fetches in Cloudflare D1 and exposes
   human-readable **https://lara-f2.pages.dev/stats** and machine-readable
@@ -271,11 +272,11 @@ scripts/, lara.xcodeproj        build files
 - **App black screen / frozen after respring, close, or reopen (issues #45, #43, #55).**
   A successful exploit leaves kernel state that can wedge the app/SpringBoard on later
   launches; v1.0.21 adds a lifecycle mitigation (transient `inactive` no longer tears down
-  kernel state; background teardown gets an iOS background-task assertion), but this is
-  **not fully verified** and the black screen is still a known issue. Workaround: reboot the
-  device (or reinstall/relaunch after reboot) before starting a new session. Do not leave the
-  app via the app switcher during an active exploit/RemoteCall session if you need it to
-  survive.
+  kernel state; background teardown gets an iOS background-task assertion and foreground
+  no longer automatically re-runs the kernel/ANE initialization), but this is **not fully
+  verified** and a black screen is still possible if teardown itself wedges. Workaround:
+  reboot the device before starting a new session. After backgrounding, tap Run again
+  manually if the app needs a new KRW session.
 - **Slide pin failures on some devices/builds (issue #35, #56).** v1.0.22 requires each
   leaked vote to match the full low-VA address `candidate_va + slide` (rejecting random
   user/data qwords that aligned all candidates at a false slide) and lets a dominant
