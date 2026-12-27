@@ -745,3 +745,25 @@
 "Cyanide Tools" = "Công cụ Cyanide";
 "Refresh profile" = "Làm mới profile";
 "Profile" = "Profile";
+
+// v1.0.31 P3 fixes
+"NOT WORKING" = "KHÔNG DÙNG ĐƯỢC";
+"Live SpringBoard per-frame animation is not applied by this port; the catalog, Lua preview, prefs and hook probe remain available." = "Bản port này không áp dụng hoạt ảnh SpringBoard từng khung hình; catalog, bản xem trước Lua, prefs và hook probe vẫn dùng được.";
+"Emoji/system-critical fonts are protected and cannot be overwritten." = "Font emoji và font hệ thống quan trọng được bảo vệ, không ghi đè được.";
+"Emoji/system-critical font overwrite is disabled for stability (keyboard/emoji crashes)." = "Đã tắt ghi đè font emoji và font hệ thống quan trọng để giữ ổn định (tránh crash bàn phím/emoji).";
+"Only .ttf, .otf or .ttc font files are supported." = "Chỉ hỗ trợ tệp font .ttf, .otf hoặc .ttc.";
+"The font file is empty or unreadable." = "Tệp font trống hoặc không đọc được.";
+"The file is not a valid TrueType/OpenType font." = "Tệp này không phải font TrueType/OpenType hợp lệ.";
+"CoreText could not read a font face from this file." = "CoreText không đọc được font face từ tệp này.";
+"Could not read the selected font file." = "Không đọc được tệp font đã chọn.";
+"Could not read the current system font." = "Không đọc được font hệ thống hiện tại.";
+"Could not back up the original font." = "Không sao lưu được font gốc.";
+"Font verification failed; original restored." = "Kiểm tra font thất bại; đã khôi phục bản gốc.";
+"Font applied. Respring to see the change." = "Đã áp dụng font. Respring để thấy thay đổi.";
+"No original backup for this target." = "Không có bản sao lưu gốc cho mục tiêu này.";
+"This exploit supports iOS 27.0–27.2.1 with a signed profile. Refresh the profile cache or use a supported build." = "Exploit này hỗ trợ iOS 27.0–27.2.1 khi có profile đã ký. Hãy làm mới cache profile hoặc dùng bản được hỗ trợ.";
+"Unsupported device or iOS build (%@ / %@): no signed profile available." = "Thiết bị hoặc bản iOS không được hỗ trợ (%@ / %@): không có profile đã ký.";
+"Restore Original Font" = "Khôi phục font gốc";
+"Emoji font overwrite refused for safety" = "Đã từ chối ghi đè font emoji vì lý do an toàn";
+"Fetch Signed Profile" = "Lấy profile đã ký";
+"Fetching Signed Profile..." = "Đang lấy profile đã ký...";
