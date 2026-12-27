@@ -7,6 +7,7 @@
 		<string>en</string>
 		<string>zh-Hans</string>
 		<string>zh-Hant</string>
+		<string>vi</string>
 	</array>
 	<key>CFBundleDisplayName</key>
 	<string>lara-f2</string>
