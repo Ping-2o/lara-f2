@@ -99,11 +99,18 @@ struct TweaksView: View {
             .disabled(!mgr.dsready)
             .navigationTitle("Tweaks")
             .toolbar {
-                if selectedlogsdisplaymode == .toolbar {
-                    Button(action: {
-                        mgr.showLogs.toggle()
-                    }) {
-                        Image(systemName: "terminal")
+                ToolbarItem(placement: .navigationBarLeading) {
+                    NavigationLink(destination: LaraTweakLoaderView()) {
+                        Label("Tweak Loader", systemImage: "switch.2").labelStyle(.titleAndIcon)
+                    }
+                }
+                ToolbarItem(placement: .navigationBarTrailing) {
+                    if selectedlogsdisplaymode == .toolbar {
+                        Button(action: {
+                            mgr.showLogs.toggle()
+                        }) {
+                            Image(systemName: "terminal")
+                        }
                     }
                 }
             }

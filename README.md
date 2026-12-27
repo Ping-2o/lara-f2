@@ -116,6 +116,7 @@ Deep dives:
 * MobileGestalt editor, SystemColor Patcher, Show Hidden Icons, App Decrypt, JIT Enabler
 * 3 App Bypass, Unblacklist, VarClean, Custom Overwrite, OTA Updates, Screen Time, Extra Tools
 * DarkBoard (experimental, marked Broken/disabled)
+* Tweak Loader — in-app recipe editor/import/export, tweak preview, and SnowBoard 2.0 icon/theme compatibility ([docs/TWEAK_LOADER.md](docs/TWEAK_LOADER.md))
 
 ### Localization (new in v1.0.17)
 
