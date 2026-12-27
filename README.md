@@ -3,12 +3,12 @@
   <h1>lara-f2</h1>
   <p><b>Profile-driven ANE F2 plane-ID kernel R/W customization toolbox.</b><br>
   iOS 27.0 – 27.2.1 · 41 devices / 701 builds in the auto-offsets DB · data-only libkrw backend</p>
-  <p><b>Latest Release</b> — 
-  <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa"><code>lara-f2.ipa</code></a> · 
-  <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa.sha256"><code>lara-f2.ipa.sha256</code></a> · 
-  <a href="https://github.com/Ping-2o/lara-f2/releases">All releases</a> · 
-  <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a>
-  </p>
+  <p><b>Release v1.0.17 (18)</b> —
+    <a href="https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.17"><code>lara-f2.ipa</code></a> ·
+    <a href="https://github.com/Ping-2o/lara-f2/releases/tag/v1.0.17"><code>lara-f2.ipa.sha256</code></a> ·
+    <a href="https://github.com/Ping-2o/lara-f2/releases">All releases</a> ·
+    <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a></p>
+  <p>
     <a href="#what-is-lara-f2">What is lara-f2</a> •
     <a href="#features">Features</a> •
     <a href="#supported-devices--ios">Supported devices</a> •
@@ -289,8 +289,17 @@ scripts/, lara.xcodeproj        build files
   retargets its h17 templates and these devices are unverified and currently panic-prone.
 - **iPhone 12 / A14 RemoteCall (issue #51).** v1.0.21 replaces the hardcoded thread
   `CpuDatap` offset with the signed-profile value and broadens target-thread selection;
-  retest is required. Wide-VA RemoteCall/JIT tag-check panics (#34, #57) are still under
-  investigation.
+  the A14 fallback now also accepts a target-task thread with a valid TRO when
+  `machine.kstackptr` is unreadable (see `docs/IPHONE12_A14_BETA1.md`), and re-checks the
+  TRO task chain before any write. Retest is required. Wide-VA RemoteCall/JIT tag-check
+  panics (#34, #57) are still under investigation.
+- **27.0 beta 1 slide pin.** `krw_pin_slide()` now calibration-verifies a dominant
+  partial-mask candidate against the kernel Mach-O header instead of waiting for the full
+  35 s budget when the profile sets `require_all`; rejected candidates are dropped from
+  the vote (`docs/IPHONE12_A14_BETA1.md`).
+- **24A5355q profile gap (iPhone13,2).** The signed profile lacks the `ptov_*` carrier
+  globals, so the socket carrier is unavailable on that build and kernel access runs over
+  the ANE model path (slower). Needs a regenerated profile in `ios-offsets-db`.
 - **h13/subtype 4 status.** iPhone13,2/24A446 is confirmed working on v1.0.20 (clone compile
   + load + full Initialize). Other A14 devices/builds (#47, #56) need retest/profile checks.
 - **Missing profiles / unsupported builds.** Profiles are signed per exact machine + build;
