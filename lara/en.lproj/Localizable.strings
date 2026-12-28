@@ -749,7 +749,7 @@
 
 // v1.0.31 P3 fixes
 "NOT WORKING" = "NOT WORKING";
-"Live SpringBoard per-frame animation is not applied by this port; the catalog, Lua preview, prefs and hook probe remain available." = "Live SpringBoard per-frame animation is not applied by this port; the catalog, Lua preview, prefs and hook probe remain available.";
+"EXPERIMENTAL" = "EXPERIMENTAL";
 "Emoji/system-critical fonts are protected and cannot be overwritten." = "Emoji/system-critical fonts are protected and cannot be overwritten.";
 "Emoji/system-critical font overwrite is disabled for stability (keyboard/emoji crashes)." = "Emoji/system-critical font overwrite is disabled for stability (keyboard/emoji crashes).";
 "Only .ttf, .otf or .ttc font files are supported." = "Only .ttf, .otf or .ttc font files are supported.";
@@ -778,3 +778,12 @@
 "MTE hardware: socket carrier required (ANE fallback refused) — see log" = "MTE hardware: socket carrier required (ANE fallback refused) — see log";
 "MTE hardware: ANE-direct fallback active (socket carrier unavailable; sealed templates verified)." = "MTE hardware: ANE-direct fallback active (socket carrier unavailable; sealed templates verified).";
 "Profile/template invariant validation failed — see log" = "Profile/template invariant validation failed — see log";
+
+// Cylinder Live
+"Cylinder" = "Cylinder";
+"Live Effects" = "Live Effects";
+"Installed" = "Installed";
+"Not installed" = "Not installed";
+"Select at least one effect in the Effects Library first." = "Select at least one effect in the Effects Library first.";
+"Cylinder is switched off on the previous screen." = "Cylinder is switched off on the previous screen.";
+"Select effects, then open SpringBoard Apply & Hooks and tap Apply to Home Screen. The effects are baked for your current layout and driven by SpringBoard's own page scroll." = "Select effects, then open SpringBoard Apply & Hooks and tap Apply to Home Screen. The effects are baked for your current layout and driven by SpringBoard's own page scroll.";
