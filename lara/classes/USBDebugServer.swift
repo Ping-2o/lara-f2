@@ -1358,67 +1358,16 @@ final class USBDebugServer: ObservableObject {
     }
 
     private func rcInitDaemon() -> Response {
-        let mgr = laramgr.shared
-        guard mgr.sbProc != nil else {
+        guard laramgr.shared.sbProc != nil else {
             return .text(409, "Conflict",
                          "SpringBoard RemoteCall session required first (POST /cmd rcinit_springboard, two-step)")
         }
-        rcSessionLock.lock()
-        let existing = rcDaemonProc
-        rcSessionLock.unlock()
-        if let existing, existing.isTargetAlive, !existing.isBroken {
-            let got = rcCallRaw(existing, "getpid", [])
-            return .json(200, "OK", ["ok": true, "already": true, "process": "remotemanagementd",
-                                     "pid": Int(existing.pid), "getpid": Int(got)], headers: ["X-Lara-Danger": "CRITICAL: RemoteCall session already active"])
-        }
-        // Idle daemons have all threads blocked in kernel waits, so the guard AST
-        // only fires once a thread returns to userspace. Wake threads with local
-        // in-process XPC + Darwin notify (no concurrent SpringBoard RC; concurrent
-        // RemoteCall sessions corrupt shared RC state). Retry across daemon threads
-        // (RemoteCall blacklists a thread after a 10s guard timeout).
-        if let sb = mgr.sbProc, sb.isTargetAlive, !sb.isBroken {
-            wake_up_daemon(sb, "com.apple.remotemanagementd", nil)
-            print("[usbdebug] rcinit_remotemanagementd: pre-init SpringBoard wake sent")
-        }
-        let wakeTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        wakeTimer.schedule(deadline: .now(), repeating: .milliseconds(250))
-        wakeTimer.setEventHandler {
-            lara_usdbg_xpc_wake("com.apple.remotemanagementd")
-            lara_usdbg_notify_post("com.apple.remotemanagement.accountsChanged")
-        }
-        wakeTimer.resume()
-        defer { wakeTimer.cancel() }
-        print("[usbdebug] rcinit_remotemanagementd: local wake timer started")
-
-        let start = Date()
-        var created: RemoteCall?
-        var attempts = 0
-        while created == nil && attempts < 4 && Date().timeIntervalSince(start) < 48 {
-            attempts += 1
-            print("[usbdebug] rcinit_remotemanagementd: attempt \(attempts)")
-            let sem = DispatchSemaphore(value: 0)
-            mgr.rcinitDaemon(serviceName: "com.apple.remotemanagementd", framework: nil,
-                             process: "remotemanagementd", migbypass: false) { proc in
-                created = proc
-                sem.signal()
-            }
-            if sem.wait(timeout: .now() + 14) == .timedOut {
-                break
-            }
-            if created == nil {
-                usleep(150_000)
-            }
-        }
-        guard let proc = created else {
-            return .json(500, "Error", ["ok": false, "error": mgr.rcLastError ?? "init returned nil",
-                                        "attempts": attempts])
-        }
-        rcSessionLock.lock()
-        rcDaemonProc = proc
-        rcSessionLock.unlock()
-        let got = rcCallRaw(proc, "getpid", [])
-        return .json(200, "OK", ["ok": true, "process": "remotemanagementd",
-                                 "pid": Int(proc.pid), "getpid": Int(got), "alive": proc.isTargetAlive])
+        let result = rcInitProcessInternal(process: "remotemanagementd",
+                                           service: "com.apple.remotemanagementd",
+                                           framework: nil,
+                                           notifyName: "com.apple.remotemanagement.accountsChanged")
+        let ok = (result["ok"] as? Bool) ?? false
+        return .json(ok ? 200 : 500, ok ? "OK" : "Error", result)
     }
 
     private func rcSignalDaemon(_ sig: Int32) -> Response {
@@ -1662,61 +1611,88 @@ extension USBDebugServer {
         return respToJS(rcInitSpringBoard())
     }
 
+    private func processExists(_ name: String) -> Bool {
+        return name.withCString { proc_find_by_name($0) != 0 }
+    }
+
     private func scriptRCInitDaemon() -> String {
         return respToJS(rcInitDaemon())
     }
 
-    private func scriptRCInitProcess(_ process: String, _ serviceIn: String, _ frameworkIn: String) -> String {
-        if process == "SpringBoard" { return scriptRCInitSpringboard() }
-        if process == "remotemanagementd" && serviceIn.isEmpty && frameworkIn.isEmpty {
-            return scriptRCInitDaemon()
-        }
+    private func rcInitProcessInternal(process: String, service: String,
+                                       framework: String?, notifyName: String?) -> [String: Any] {
         let mgr = laramgr.shared
+        guard let sb = mgr.sbProc else {
+            return ["ok": false, "error": "SpringBoard RemoteCall session required first"]
+        }
         if let existing = rcSession(process: process) {
             let got = rcCallRaw(existing, "getpid", [])
-            return usbJSON(["ok": true, "already": true, "process": process,
-                            "pid": Int(existing.pid), "getpid": Int(got)])
+            return ["ok": true, "already": true, "process": process,
+                    "pid": Int(existing.pid), "getpid": Int(got)]
         }
-        guard mgr.sbProc != nil else {
-            return usbJErr("SpringBoard RemoteCall session required first")
-        }
-        let svc = serviceIn.isEmpty ? "com.apple.\(process)" : serviceIn
-        let fw: String? = frameworkIn.isEmpty ? nil : frameworkIn
-        if let sb = mgr.sbProc, sb.isTargetAlive, !sb.isBroken {
-            wake_up_daemon(sb, svc, fw)
-        }
-        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
-        timer.schedule(deadline: .now(), repeating: .milliseconds(250))
-        timer.setEventHandler {
-            svc.withCString { lara_usdbg_xpc_wake($0) }
-            if process == "remotemanagementd" {
-                lara_usdbg_notify_post("com.apple.remotemanagement.accountsChanged")
-            }
-        }
-        timer.resume()
-        defer { timer.cancel() }
         let start = Date()
         var created: RemoteCall?
         var attempts = 0
-        while created == nil && attempts < 4 && Date().timeIntervalSince(start) < 48 {
+        while created == nil && attempts < 5 && Date().timeIntervalSince(start) < 70 {
             attempts += 1
+            // Make sure the target is already running and settled before touching it.
+            if !processExists(process) {
+                if sb.isTargetAlive && !sb.isBroken {
+                    wake_up_daemon(sb, service, framework)
+                }
+                var up = false
+                for _ in 0..<50 {
+                    if processExists(process) { up = true; break }
+                    usleep(100_000)
+                }
+                if !up {
+                    return ["ok": false, "error": "could not start \(process)", "attempts": attempts]
+                }
+                usleep(1_200_000)
+            }
+            print("[usbdebug] rcinit \(process): attempt \(attempts)")
+            // One-shot wake ~0.7s into the guard wait: wakes a blocked thread so the
+            // guard AST fires, then stops so nothing collides with the mmap setup call.
+            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.7) {
+                service.withCString { lara_usdbg_xpc_wake($0) }
+                if let n = notifyName, !n.isEmpty {
+                    n.withCString { lara_usdbg_notify_post($0) }
+                }
+            }
             let sem = DispatchSemaphore(value: 0)
-            mgr.rcinitDaemon(serviceName: svc, framework: fw, process: process, migbypass: false) { proc in
+            mgr.rcinitDaemon(serviceName: service, framework: framework,
+                             process: process, migbypass: false) { proc in
                 created = proc
                 sem.signal()
             }
-            if sem.wait(timeout: .now() + 14) == .timedOut { break }
-            if created == nil { usleep(150_000) }
+            if sem.wait(timeout: .now() + 14) == .timedOut {
+                break
+            }
+            if created == nil {
+                usleep(150_000)
+            }
         }
         guard let proc = created else {
-            return usbJSON(["ok": false, "error": mgr.rcLastError ?? "init returned nil", "attempts": attempts])
+            return ["ok": false, "error": mgr.rcLastError ?? "init returned nil", "attempts": attempts]
         }
         rcSessionLock.lock()
-        if process == "remotemanagementd" { rcDaemonProc = proc } else { rcExtraSessions[process] = proc }
+        if process == "remotemanagementd" {
+            rcDaemonProc = proc
+        } else {
+            rcExtraSessions[process] = proc
+        }
         rcSessionLock.unlock()
         let got = rcCallRaw(proc, "getpid", [])
-        return usbJSON(["ok": true, "process": process, "pid": Int(proc.pid),
-                        "getpid": Int(got), "alive": proc.isTargetAlive, "attempts": attempts])
+        return ["ok": true, "process": process, "pid": Int(proc.pid),
+                "getpid": Int(got), "alive": proc.isTargetAlive, "attempts": attempts]
+    }
+
+    private func scriptRCInitProcess(_ process: String, _ serviceIn: String, _ frameworkIn: String) -> String {
+        if process == "SpringBoard" { return scriptRCInitSpringboard() }
+        let svc = serviceIn.isEmpty ? "com.apple.\(process)" : serviceIn
+        let fw: String? = frameworkIn.isEmpty ? nil : frameworkIn
+        let notifyName: String? = (process == "remotemanagementd") ? "com.apple.remotemanagement.accountsChanged" : nil
+        return usbJSON(rcInitProcessInternal(process: process, service: svc, framework: fw, notifyName: notifyName))
     }
 
     private func scriptRCReadB64(_ process: String, _ path: String, _ maxStr: String) -> String {
@@ -1924,6 +1900,9 @@ extension USBDebugServer {
             stat: function(p) { return __unwrap(__stat(p)); },
             diag: function() { return __unwrap(__diag()); },
             backups: function() { return __unwrap(__backups()); },
+            procExists: function(name) { return __unwrap(__procExists(name)).exists; },
+            wake: function(service) { return __unwrap(__wake(service)); },
+            notify: function(name) { return __unwrap(__notify(name)); },
             b64encode: function(s) { return __b64enc(s); },
             b64decode: function(s) { return __b64dec(s); },
             cmd: function(action, params) { return __unwrap(__cmd(action, JSON.stringify(params || {}))); },
@@ -1988,6 +1967,17 @@ extension USBDebugServer {
         let stat: @convention(block) (String) -> String = { [weak self] p in self?.scriptStat(p) ?? usbJErr("gone") }
         let diag: @convention(block) () -> String = { [weak self] in self?.respToJS(self?.diagResponse() ?? .text(500, "Error", "gone")) ?? usbJErr("gone") }
         let backups: @convention(block) () -> String = { [weak self] in self?.respToJS(self?.backupsResponse() ?? .text(500, "Error", "gone")) ?? usbJErr("gone") }
+        let procExistsJS: @convention(block) (String) -> String = { [weak self] n in
+            usbJSON(["ok": true, "exists": self?.processExists(n) ?? false])
+        }
+        let wakeJS: @convention(block) (String) -> String = { svc in
+            svc.withCString { lara_usdbg_xpc_wake($0) }
+            return usbJSON(["ok": true])
+        }
+        let notifyJS: @convention(block) (String) -> String = { n in
+            n.withCString { lara_usdbg_notify_post($0) }
+            return usbJSON(["ok": true])
+        }
         let b64enc: @convention(block) (String) -> String = { s in Data(s.utf8).base64EncodedString() }
         let b64dec: @convention(block) (String) -> String = { b in
             guard let d = Data(base64Encoded: b) else { return "" }
@@ -2062,6 +2052,9 @@ extension USBDebugServer {
         installJS("__stat", stat, in: ctx)
         installJS("__diag", diag, in: ctx)
         installJS("__backups", backups, in: ctx)
+        installJS("__procExists", procExistsJS, in: ctx)
+        installJS("__wake", wakeJS, in: ctx)
+        installJS("__notify", notifyJS, in: ctx)
         installJS("__b64enc", b64enc, in: ctx)
         installJS("__b64dec", b64dec, in: ctx)
         installJS("__cmd", cmd, in: ctx)
