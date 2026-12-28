@@ -12,6 +12,7 @@
 #import <xpc/xpc.h>
 #import <notify.h>
 #import <mach/mach.h>
+#import <mach/mach_vm.h>
 #import <stdint.h>
 #import <stdbool.h>
 
