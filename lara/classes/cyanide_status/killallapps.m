@@ -27,22 +27,11 @@ void killallapps_forget_remote_state(void)
 }
 
 // Best-effort: read up to maxLen bytes of a C string from a remote address
-// using 64-bit remote reads. Used only for diagnostic logging — the kill
+// into buf. Used only for diagnostic logging — the kill
 // itself doesn't need the bundle id in our address space.
 static bool remote_read_cstr(uint64_t addr, char *buf, size_t maxLen)
 {
-    if (!addr || !buf || maxLen == 0) return false;
-    size_t i = 0;
-    while (i + 8 <= maxLen) {
-        uint64_t word = remote_read64(addr + i);
-        memcpy(buf + i, &word, 8);
-        for (size_t k = 0; k < 8; k++) {
-            if (buf[i + k] == '\0') return true;
-        }
-        i += 8;
-    }
-    buf[maxLen - 1] = '\0';
-    return true;
+    return ch_remote_read_cstr(addr, buf, maxLen);
 }
 
 // Bundle-id-based heuristic that distinguishes App-Switcher-visible apps

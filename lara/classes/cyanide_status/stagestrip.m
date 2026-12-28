@@ -383,18 +383,7 @@ static bool stagestrip_launch_foreground(const char *bid)
 
 static bool stagestrip_read_remote_cstr(uint64_t addr, char *buf, size_t maxLen)
 {
-    if (!addr || !buf || maxLen == 0) return false;
-    size_t i = 0;
-    while (i + 8 <= maxLen) {
-        uint64_t word = remote_read64(addr + i);
-        memcpy(buf + i, &word, 8);
-        for (size_t k = 0; k < 8; k++) {
-            if (buf[i + k] == '\0') return true;
-        }
-        i += 8;
-    }
-    buf[maxLen - 1] = '\0';
-    return true;
+    return ch_remote_read_cstr(addr, buf, maxLen);
 }
 
 // Mirrors killallapps' filter — drop SpringBoard, lockscreen, widget renderers,
@@ -1354,9 +1343,10 @@ static uint64_t stagestrip_schedule_foreground_keepalive(uint64_t scene,
     uint64_t argBuf = r_dlsym_call(R_TIMEOUT, "malloc", 1, 0, 0, 0, 0, 0, 0, 0);
     if (argBuf) {
         uint8_t yes = 1;
-        remote_write(argBuf, &yes, sizeof(yes));
-        r_msg2_main(inv, "setArgument:atIndex:", argBuf, 2, 0, 0);
+        bool written = remote_write(argBuf, &yes, sizeof(yes));
+        if (written) r_msg2_main(inv, "setArgument:atIndex:", argBuf, 2, 0, 0);
         r_free(argBuf);
+        if (!written) return 0;
     }
     r_msg2_main(inv, "retainArguments", 0, 0, 0, 0);
 
@@ -1540,11 +1530,14 @@ static void stagestrip_force_external_foreground_scene(uint64_t scene,
                 r_msg2_main(inv, "setSelector:", sel, 0, 0, 0);
                 uint64_t argBuf = r_dlsym_call(R_TIMEOUT, "malloc", 8, 0, 0, 0, 0, 0, 0, 0);
                 if (argBuf) {
-                    remote_write64(argBuf, handle);
-                    r_msg2_main(inv, "setArgument:atIndex:", argBuf, 2, 0, 0);
+                    if (remote_write64(argBuf, handle)) {
+                        r_msg2_main(inv, "setArgument:atIndex:", argBuf, 2, 0, 0);
+                    } else {
+                        inv = 0;
+                    }
                     r_free(argBuf);
                 }
-                r_msg2_main(inv, "retainArguments", 0, 0, 0, 0);
+                if (inv) r_msg2_main(inv, "retainArguments", 0, 0, 0, 0);
             }
 
             uint64_t NSTimer = r_class("NSTimer");
@@ -2722,9 +2715,10 @@ static uint64_t stagestrip_make_invocation(uint64_t target,
         uint64_t argBuf = r_dlsym_call(R_TIMEOUT, "malloc", argSize,
                                        0, 0, 0, 0, 0, 0, 0);
         if (argBuf) {
-            remote_write(argBuf, arg, argSize);
-            r_msg2_main(inv, "setArgument:atIndex:", argBuf, 2, 0, 0);
+            bool written = remote_write(argBuf, arg, argSize);
+            if (written) r_msg2_main(inv, "setArgument:atIndex:", argBuf, 2, 0, 0);
             r_free(argBuf);
+            if (!written) return 0;
         }
     }
     r_msg2_main(inv, "retainArguments", 0, 0, 0, 0);

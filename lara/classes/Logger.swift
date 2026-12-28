@@ -32,6 +32,7 @@ class Logger: ObservableObject {
     private var logfileurl: URL?
     private var logfilehandle: FileHandle?
     private let fileLock = NSLock()
+    private var crashsafe = false
     // Bound the in-memory display/log text. The full history stays in lara.log.
     private let memoryLineLimit = 4000
     private let mergedBlockLimit = 96_000
@@ -240,7 +241,7 @@ class Logger: ObservableObject {
             defer { fileLock.unlock() }
             try? logfilehandle?.close()
             try? "".write(to: url, atomically: true, encoding: .utf8)
-            logfilehandle = try? FileHandle(forWritingTo: url)
+            logfilehandle = openforappend(url)
         }
     }
 
@@ -305,7 +306,7 @@ class Logger: ObservableObject {
             DispatchQueue.main.async {
                 for line in filtered { self.appendLogEntry(line) }
             }
-            appendtofile(filtered)
+            appendtofile(lines, captured: true)
             for line in filtered {
                 emit(line)
             }
@@ -369,7 +370,7 @@ class Logger: ObservableObject {
             ])
         }
         
-        logfilehandle = try? FileHandle(forWritingTo: url)
+        logfilehandle = openforappend(url)
         try? logfilehandle?.seekToEnd()
         
         let formatter = DateFormatter()
@@ -385,6 +386,14 @@ class Logger: ObservableObject {
         }
     }
 
+    // The kernel code appends to lara.log through its own descriptors; without
+    // O_APPEND this handle would overwrite those lines.
+    private func openforappend(_ url: URL) -> FileHandle? {
+        guard let handle = try? FileHandle(forWritingTo: url) else { return nil }
+        _ = fcntl(handle.fileDescriptor, F_SETFL, O_APPEND)
+        return handle
+    }
+
     private func reopenlogfileondemand() {
         fileLock.lock()
         defer { fileLock.unlock() }
@@ -395,12 +404,31 @@ class Logger: ObservableObject {
                 FileAttributeKey.protectionKey: FileProtectionType.none
             ])
         }
-        logfilehandle = try? FileHandle(forWritingTo: url)
+        logfilehandle = openforappend(url)
         try? logfilehandle?.seekToEnd()
     }
 
-    private func appendtofile(_ lines: [String]) {
-        let filtered = lines.filter { !shouldignore($0) }
+    // While on, captured output is flushed to storage as it arrives and every
+    // "(rc" line is kept, so a kernel panic does not lose the end of the log.
+    func setcrashsafe(_ on: Bool) {
+        fileLock.lock()
+        defer { fileLock.unlock() }
+        crashsafe = on
+        flushtostorage()
+    }
+
+    private func flushtostorage() {
+        guard let handle = logfilehandle else { return }
+        if fcntl(handle.fileDescriptor, F_FULLFSYNC) != 0 {
+            fsync(handle.fileDescriptor)
+        }
+    }
+
+    private func appendtofile(_ lines: [String], captured: Bool = false) {
+        fileLock.lock()
+        let flush = captured && crashsafe
+        fileLock.unlock()
+        let filtered = lines.filter { !shouldignore($0) || (flush && $0.hasPrefix("(rc")) }
         guard !filtered.isEmpty else { return }
         let text = filtered.joined(separator: "\n") + "\n"
         guard let data = text.data(using: .utf8) else { return }
@@ -411,5 +439,6 @@ class Logger: ObservableObject {
         fileLock.lock()
         defer { fileLock.unlock() }
         try? logfilehandle?.write(contentsOf: data)
+        if flush { flushtostorage() }
     }
 }

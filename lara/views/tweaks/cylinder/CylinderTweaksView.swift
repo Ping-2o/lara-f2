@@ -21,9 +21,9 @@ struct CylinderTweaksView: View {
             List {
                 Section {
                     HStack(spacing: 8) {
-                        Image(systemName: "exclamationmark.triangle.fill")
+                        Image(systemName: "flask.fill")
                             .foregroundColor(.orange)
-                        Text(L("NOT WORKING"))
+                        Text(L("EXPERIMENTAL"))
                             .font(.caption)
                             .fontWeight(.semibold)
                             .foregroundColor(.orange)
@@ -33,7 +33,7 @@ struct CylinderTweaksView: View {
                             .clipShape(Capsule())
                         Spacer()
                     }
-                    Text(L("Live SpringBoard per-frame animation is not applied by this port; the catalog, Lua preview, prefs and hook probe remain available."))
+                    Text(L("Select effects, then open SpringBoard Apply & Hooks and tap Apply to Home Screen. The effects are baked for your current layout and driven by SpringBoard's own page scroll."))
                         .font(.footnote)
                         .foregroundColor(.secondary)
                 }
@@ -54,6 +54,23 @@ struct CylinderTweaksView: View {
                         .foregroundColor(.secondary)
                 }
 
+                Section(footer: Text(L("Runs the exploit and connects to SpringBoard first if needed. Use it after changing effects or speed, or after a restart."))) {
+                    CylinderReapplyRow(mgr: mgr, enabled: prefs.enabled && !prefs.selected.isEmpty)
+                }
+
+                Section(header: HeaderLabel(text: "Page Turn Speed", icon: "speedometer"),
+                        footer: Text(L("How fast a page settles after you let go. While your finger is down the effect follows it, so that part does not change. Reapply to use a new speed."))) {
+                    HStack {
+                        Slider(value: $prefs.turnSpeed, in: 0.5...3, step: 0.25)
+                        Text(String(format: "%.2f×", prefs.turnSpeed))
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                    }
+                    if prefs.turnSpeed != 1 {
+                        Button(L("Reset to Normal")) { prefs.turnSpeed = 1 }
+                    }
+                }
+
                 Section(header: HeaderLabel(text: "Effects", icon: "sparkles")) {
                     NavigationLink("Effects Library", destination: CylinderEffectsView(mgr: mgr, prefs: prefs, catalog: catalog))
                     NavigationLink("Formulas", destination: CylinderFormulasView(prefs: prefs, catalog: catalog))
@@ -61,9 +78,8 @@ struct CylinderTweaksView: View {
                 }
 
                 Section(header: HeaderLabel(text: "SpringBoard", icon: "square.stack.3d.up"),
-                        footer: Text("Cylinder's live animation needs in-SpringBoard per-frame Lua execution. lara's RemoteCall can probe hook points, substitute existing IMPs and write prefs, but cannot inject new code into SpringBoard; the SpringBoard screen reports what works and the exact hook points still needed.")) {
+                        footer: Text("Apply to Home Screen lives here. lara cannot inject code into SpringBoard, so effects are run in lara for your layout and handed over as animations that follow the page scroll. Apply again after changing the layout or a respring.")) {
                     NavigationLink("SpringBoard Apply & Hooks", destination: CylinderSpringBoardView(mgr: mgr, prefs: prefs, catalog: catalog))
-                        .disabled(!mgr.dsready)
                 }
 
                 Section(header: HeaderLabel(text: "Bundled Scripts", icon: "doc.text")) {

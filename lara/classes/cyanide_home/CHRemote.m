@@ -124,36 +124,38 @@ bool remote_call_uses_vphone_bridge(void) {
     return false;
 }
 
+// A read or write can be a call into the target, so it takes the same lock as
+// the calls do.
+static pthread_mutex_t gRemoteCallLock;
+static bool gCHQuiesced;
+
 bool ch_remote_read(uint64_t src, void *dst, uint64_t size) {
+    pthread_mutex_lock(&gRemoteCallLock);
     RemoteCall *p = ch_remote_get_session();
-    if (!p || !dst || p.isBroken) return false;
-    return [p remoteRead:src to:dst size:size];
+    bool ok = p && dst && !p.isBroken && !gCHQuiesced && [p remoteRead:src to:dst size:size];
+    pthread_mutex_unlock(&gRemoteCallLock);
+    return ok;
 }
 
 uint64_t ch_remote_read64(uint64_t src) {
-    RemoteCall *p = ch_remote_get_session();
-    if (!p || p.isBroken) return 0;
     uint64_t v = 0;
-    if (![p remoteRead:src to:&v size:sizeof(v)]) return 0;
-    return v;
+    return ch_remote_read(src, &v, sizeof(v)) ? v : 0;
 }
 
 bool ch_remote_write(uint64_t dst, const void *src, uint64_t size) {
+    pthread_mutex_lock(&gRemoteCallLock);
     RemoteCall *p = ch_remote_get_session();
-    if (!p || !src || p.isBroken) return false;
-    return [p remote_write:dst from:src size:size];
+    bool ok = p && src && !p.isBroken && !gCHQuiesced && [p remote_write:dst from:src size:size];
+    pthread_mutex_unlock(&gRemoteCallLock);
+    return ok;
 }
 
 bool ch_remote_write64(uint64_t dst, uint64_t value) {
-    RemoteCall *p = ch_remote_get_session();
-    if (!p || p.isBroken) return false;
-    return [p remote_write64:dst value:value];
+    return ch_remote_write(dst, &value, sizeof(value));
 }
 
 bool ch_remote_writeStr(uint64_t dst, const char *str) {
-    RemoteCall *p = ch_remote_get_session();
-    if (!p || !str || p.isBroken) return false;
-    return [p remote_write:dst string:str];
+    return str && ch_remote_write(dst, str, strlen(str) + 1);
 }
 
 // Blanket delay paid before every remote ObjC interaction. It exists to give
@@ -618,12 +620,30 @@ uint64_t r_dlsym_call(int timeout, const char *fnName,
     return r_call_stable(timeout, fnName, a0, a1, a2, a3, a4, a5, a6, a7);
 }
 
+bool ch_remote_read_cstr(uint64_t src, char *out, size_t outLen)
+{
+    if (!src || !out || outLen == 0) return false;
+    out[0] = '\0';
+    // Only ever read the string itself: on memory-tagged devices reading past
+    // the end of its allocation crashes the target.
+    uint64_t len = r_call_stable(R_TIMEOUT, "strnlen", src, outLen - 1, 0, 0, 0, 0, 0, 0);
+    if (!t_r_last_ok || len >= outLen) return false;
+    if (len && !ch_remote_read(src, out, len)) return false;
+    out[len] = '\0';
+    return true;
+}
+
 uint64_t r_alloc_str(const char *s)
 {
     if (!s) return 0;
     uint64_t len = strlen(s) + 1;
     uint64_t buf = r_call_stable(R_TIMEOUT, "malloc", len, 0, 0, 0, 0, 0, 0, 0);
-    if (buf) ch_remote_writeStr(buf, s);
+    if (buf && !ch_remote_writeStr(buf, s)) {
+        // Never hand on a string that was not written.
+        r_free(buf);
+        t_r_last_ok = false;
+        return 0;
+    }
     return buf;
 }
 

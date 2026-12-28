@@ -101,7 +101,16 @@ static bool drag_find(drag_t *o)
     }
 
     bool gated = (rV && rO && (rO == rV + 8 || rV == rO + 8));
-    o->g = g; o->revVar = rV; o->revOnce = rO;
+    // Found in lara's copy of UIKit; move them to where SpringBoard has them.
+    RemoteCall *session = ch_remote_get_session();
+    if (!session) return false;
+    o->g = [session remoteAddressForLocal:g];
+    o->revVar = gated ? [session remoteAddressForLocal:rV] : 0;
+    o->revOnce = gated ? [session remoteAddressForLocal:rO] : 0;
+    if (!o->g || (gated && (!o->revVar || !o->revOnce))) {
+        ch_logf("[DRAG] address is not in the shared cache\n");
+        return false;
+    }
     o->valOff = (gated && !vOff) ? 8 : vOff; o->revOff = rOff;
     o->gated = gated; o->isFloat = isFloat;
     ch_logf("[DRAG] target g=0x%llx vOff=0x%x gated=%d isFloat=%d\n",

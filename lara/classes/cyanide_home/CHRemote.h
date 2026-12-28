@@ -170,6 +170,8 @@ uint64_t ch_remote_read64(uint64_t src);
 bool     ch_remote_write(uint64_t dst, const void *src, uint64_t size);
 bool     ch_remote_write64(uint64_t dst, uint64_t value);
 bool     ch_remote_writeStr(uint64_t dst, const char *str);
+// Reads a C string, cut to fit out. Never reads past its terminator.
+bool     ch_remote_read_cstr(uint64_t src, char *out, size_t outLen);
 int      remote_call_current_pid(void);
 uint64_t remote_call_current_process_generation(void);
 bool     remote_call_uses_vphone_bridge(void);

@@ -749,7 +749,7 @@
 
 // v1.0.31 P3 fixes
 "NOT WORKING" = "无法使用";
-"Live SpringBoard per-frame animation is not applied by this port; the catalog, Lua preview, prefs and hook probe remain available." = "此移植未应用 SpringBoard 实时逐帧动画；目录、Lua 预览、偏好设置和 hook 探测仍可使用。";
+"EXPERIMENTAL" = "实验性";
 "Emoji/system-critical fonts are protected and cannot be overwritten." = "Emoji/系统关键字体受保护，无法覆盖。";
 "Emoji/system-critical font overwrite is disabled for stability (keyboard/emoji crashes)." = "为保证稳定性，已禁用 Emoji/系统关键字体覆盖（可能导致键盘/Emoji 崩溃）。";
 "Only .ttf, .otf or .ttc font files are supported." = "仅支持 .ttf、.otf 或 .ttc 字体文件。";
@@ -778,3 +778,27 @@
 "MTE hardware: socket carrier required (ANE fallback refused) — see log" = "MTE 硬件：需要套接字载体（已拒绝 ANE 回退）— 请查看日志";
 "MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable)." = "MTE 硬件：ANE 直连回退已启用（套接字载体不可用；模板校验已通过）。";
 "Profile/template invariant validation failed — see log" = "配置文件/模板不变量校验失败 — 请查看日志";
+
+// Cylinder Live
+"Cylinder" = "Cylinder";
+"Live Effects" = "实时效果";
+"Installed" = "已安装";
+"Not installed" = "未安装";
+"Select at least one effect in the Effects Library first." = "请先在效果库中至少选择一个效果。";
+"Cylinder is switched off on the previous screen." = "Cylinder 已在上一页面中关闭。";
+"Select effects, then open SpringBoard Apply & Hooks and tap Apply to Home Screen. The effects are baked for your current layout and driven by SpringBoard's own page scroll." = "选择效果，然后打开“SpringBoard Apply & Hooks”并点按“Apply to Home Screen”。效果会按当前布局预先生成，并由 SpringBoard 自身的翻页滚动驱动。";
+"Apply to Home Screen" = "应用到主屏幕";
+"Reapply Cylinder" = "重新应用 Cylinder";
+"Getting ready…" = "正在准备…";
+"Letting SpringBoard settle after the restart: %d s" = "重启后等待 SpringBoard 稳定：%d 秒";
+"Running the exploit… keep lara open" = "正在运行漏洞利用…请保持 lara 打开";
+"Checking access… keep lara open" = "正在检查访问权限…请保持 lara 打开";
+"Connecting to SpringBoard… keep lara open" = "正在连接 SpringBoard…请保持 lara 打开";
+"Applying… keep lara open" = "正在应用…请保持 lara 打开";
+"Restart the phone first" = "请先重启手机";
+"Run Anyway" = "仍然运行";
+"lara was closed after running the exploit. Running it again without restarting can reboot the phone." = "运行漏洞利用后 lara 已被关闭。不重启就再次运行可能会导致手机重启。";
+"Runs the exploit and connects to SpringBoard first if needed. Use it after changing effects or speed, or after a restart." = "如有需要，会先运行漏洞利用并连接 SpringBoard。更改效果或速度后，或重启后使用。";
+"Runs the exploit, connects to SpringBoard and applies your saved effects. Use it after a restart or respring." = "运行漏洞利用、连接 SpringBoard 并应用已保存的效果。重启或 respring 后使用。";
+"How fast a page settles after you let go. While your finger is down the effect follows it, so that part does not change. Reapply to use a new speed." = "松手后页面停稳的速度。手指按住时效果会跟随手指，因此这部分不变。重新应用后新速度生效。";
+"Reset to Normal" = "恢复正常速度";
