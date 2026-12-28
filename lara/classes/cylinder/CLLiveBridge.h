@@ -32,11 +32,12 @@ extern "C" {
 
 /// Bakes the scripts at `paths` for the current home screen and installs them
 /// in SpringBoard, replacing an earlier install. `randomize` picks one of the
-/// scripts at random instead of combining them. Requires
+/// scripts at random instead of combining them. `turnSpeed` is how fast a page
+/// settles after the finger lifts, 1 being the system's own speed. Requires
 /// ch_remote_set_session() first. Returns 1 on success, 0 on failure; `msg`
 /// receives a one-line result and `log` (optional) a step-by-step trace.
 int cl_live_apply(const char *const *paths, int count, int randomize,
-                  int samplesPerSide, char *msg, int cap, char *log, int logCap);
+                  int samplesPerSide, double turnSpeed, char *msg, int cap, char *log, int logCap);
 
 /// Removes everything cl_live_apply installed from the running SpringBoard.
 /// Returns 1 when something was removed, 2 when nothing was installed, 0 on failure.

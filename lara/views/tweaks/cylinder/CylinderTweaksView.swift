@@ -54,6 +54,23 @@ struct CylinderTweaksView: View {
                         .foregroundColor(.secondary)
                 }
 
+                Section(footer: Text(L("Runs the exploit and connects to SpringBoard first if needed. Use it after changing effects or speed, or after a restart."))) {
+                    CylinderReapplyRow(mgr: mgr, enabled: prefs.enabled && !prefs.selected.isEmpty)
+                }
+
+                Section(header: HeaderLabel(text: "Page Turn Speed", icon: "speedometer"),
+                        footer: Text(L("How fast a page settles after you let go. While your finger is down the effect follows it, so that part does not change. Reapply to use a new speed."))) {
+                    HStack {
+                        Slider(value: $prefs.turnSpeed, in: 0.5...3, step: 0.25)
+                        Text(String(format: "%.2f×", prefs.turnSpeed))
+                            .monospacedDigit()
+                            .foregroundColor(.secondary)
+                    }
+                    if prefs.turnSpeed != 1 {
+                        Button(L("Reset to Normal")) { prefs.turnSpeed = 1 }
+                    }
+                }
+
                 Section(header: HeaderLabel(text: "Effects", icon: "sparkles")) {
                     NavigationLink("Effects Library", destination: CylinderEffectsView(mgr: mgr, prefs: prefs, catalog: catalog))
                     NavigationLink("Formulas", destination: CylinderFormulasView(prefs: prefs, catalog: catalog))
@@ -63,7 +80,6 @@ struct CylinderTweaksView: View {
                 Section(header: HeaderLabel(text: "SpringBoard", icon: "square.stack.3d.up"),
                         footer: Text("Apply to Home Screen lives here. lara cannot inject code into SpringBoard, so effects are run in lara for your layout and handed over as animations that follow the page scroll. Apply again after changing the layout or a respring.")) {
                     NavigationLink("SpringBoard Apply & Hooks", destination: CylinderSpringBoardView(mgr: mgr, prefs: prefs, catalog: catalog))
-                        .disabled(!mgr.dsready)
                 }
 
                 Section(header: HeaderLabel(text: "Bundled Scripts", icon: "doc.text")) {

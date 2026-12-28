@@ -36,7 +36,7 @@ private func cl_sb_visibility_restore(_ msg: UnsafeMutablePointer<CChar>?, _ cap
 private func cl_sb_visibility_installed() -> Int32
 @_silgen_name("cl_live_apply")
 private func cl_live_apply(_ paths: UnsafePointer<UnsafePointer<CChar>?>?, _ count: Int32,
-                           _ randomize: Int32, _ samplesPerSide: Int32,
+                           _ randomize: Int32, _ samplesPerSide: Int32, _ turnSpeed: Double,
                            _ msg: UnsafeMutablePointer<CChar>?, _ cap: Int32,
                            _ log: UnsafeMutablePointer<CChar>?, _ logCap: Int32) -> Int32
 @_silgen_name("cl_live_remove")
@@ -77,7 +77,7 @@ enum CylinderSpringBoardBridge {
 
     /// Bakes the scripts at `paths` for the current home screen and installs
     /// them in SpringBoard. `log` lists the steps taken.
-    static func applyLive(paths: [String], randomize: Bool) -> (ok: Bool, message: String, log: String) {
+    static func applyLive(paths: [String], randomize: Bool, turnSpeed: Double) -> (ok: Bool, message: String, log: String) {
         let cPaths: [UnsafeMutablePointer<CChar>?] = paths.map { strdup($0) }
         defer { cPaths.forEach { free($0) } }
         var msg = [CChar](repeating: 0, count: 1024)
@@ -86,7 +86,7 @@ enum CylinderSpringBoardBridge {
         let rc = constPaths.withUnsafeBufferPointer { p in
             msg.withUnsafeMutableBufferPointer { m in
                 log.withUnsafeMutableBufferPointer { l in
-                    cl_live_apply(p.baseAddress, Int32(p.count), randomize ? 1 : 0, 40,
+                    cl_live_apply(p.baseAddress, Int32(p.count), randomize ? 1 : 0, 40, turnSpeed,
                                   m.baseAddress, Int32(m.count), l.baseAddress, Int32(l.count))
                 }
             }

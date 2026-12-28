@@ -20,7 +20,7 @@ struct CylinderSpringBoardView: View {
     @State private var log = ""
     @State private var running = false
     @State private var hookInstalled = false
-    @State private var liveInstalled = false
+    @ObservedObject private var runner = CylinderRunner.shared
     @State private var probeSummary = ""
 
     private var selectedEffects: [CylinderEffect] {
@@ -55,30 +55,22 @@ struct CylinderSpringBoardView: View {
             }
 
             Section(header: HeaderLabel(text: "Live Home Screen", icon: "sparkles"),
-                    footer: Text("Apply runs the selected effects here against your real home screen layout and hands SpringBoard the result as ordinary animations, which its own page scroll then drives. Apply again after moving icons, adding or removing pages, rotating the device, or a respring. On an iPhone Duo one Apply covers both the outer and the inner home screen. With Randomize on, each Apply picks one of the selected effects. Home screen pages only: folders, the Dock, Today View and App Library are left alone.")) {
-                Button {
-                    applyLive()
-                } label: {
-                    HStack {
-                        Label("Apply to Home Screen", systemImage: "play.circle")
-                        Spacer()
-                        if running { ProgressView().controlSize(.small) }
-                    }
-                }
-                .disabled(running || !mgr.rcready || !prefs.enabled || selectedEffects.isEmpty)
+                    footer: Text("Apply runs the selected effects here against your real home screen layout and hands SpringBoard the result as ordinary animations, which its own page scroll then drives. It connects first if lara is not connected. Apply again after changing the speed, moving icons, adding or removing pages, rotating the device, or a respring. On an iPhone Duo one Apply covers both the outer and the inner home screen. With Randomize on, each Apply picks one of the selected effects. Home screen pages only: folders, the Dock, Today View and App Library are left alone.")) {
+                CylinderReapplyRow(mgr: mgr, title: "Apply to Home Screen",
+                                   enabled: !running && prefs.enabled && !selectedEffects.isEmpty)
 
                 Button(role: .destructive) {
                     removeLive()
                 } label: {
                     Label("Remove from Home Screen", systemImage: "stop.circle")
                 }
-                .disabled(running || !mgr.rcready || !liveInstalled)
+                .disabled(running || runner.step.busy || !mgr.rcready || !runner.installed)
 
                 HStack {
                     Text(L("Live Effects"))
                     Spacer()
-                    Text(liveInstalled ? L("Installed") : L("Not installed"))
-                        .foregroundColor(liveInstalled ? .green : .secondary)
+                    Text(runner.installed ? L("Installed") : L("Not installed"))
+                        .foregroundColor(runner.installed ? .green : .secondary)
                 }
                 if selectedEffects.isEmpty {
                     Text(L("Select at least one effect in the Effects Library first."))
@@ -107,21 +99,21 @@ struct CylinderSpringBoardView: View {
                         if running { ProgressView().controlSize(.small) }
                     }
                 }
-                .disabled(running || !mgr.rcready)
+                .disabled(running || runner.step.busy || !mgr.rcready)
 
                 Button {
                     installVisibilityHook()
                 } label: {
                     Label("Install Visibility Hook", systemImage: "eye.slash")
                 }
-                .disabled(running || !mgr.rcready || hookInstalled)
+                .disabled(running || runner.step.busy || !mgr.rcready || hookInstalled)
 
                 Button {
                     restoreVisibilityHook()
                 } label: {
                     Label("Restore Visibility Hook", systemImage: "arrow.uturn.backward")
                 }
-                .disabled(running || !mgr.rcready || !hookInstalled)
+                .disabled(running || runner.step.busy || !mgr.rcready || !hookInstalled)
 
                 HStack {
                     Text(L("Visibility Hook"))
@@ -135,7 +127,7 @@ struct CylinderSpringBoardView: View {
                 } label: {
                     Label("Write Prefs Plist to SpringBoard Domain", systemImage: "doc.badge.gearshape")
                 }
-                .disabled(running || (!mgr.vfsready && !mgr.sbxready))
+                .disabled(running || runner.step.busy || (!mgr.vfsready && !mgr.sbxready))
 
                 if !mgr.vfsready && !mgr.sbxready {
                     Text(L("VFS or sandbox escape must be initialized to write the prefs plist."))
@@ -193,34 +185,19 @@ struct CylinderSpringBoardView: View {
             hookInstalled = mgr.rcready ? CylinderSpringBoardBridge.visibilityInstalled : false
             refreshLiveState()
         }
+        .onChange(of: runner.step) { step in
+            guard !step.busy, step != .idle else { return }
+            hookInstalled = mgr.rcready ? CylinderSpringBoardBridge.visibilityInstalled : false
+            for line in runner.details.reversed() { appendLog("  \(line)") }
+        }
     }
 
     /// Asks SpringBoard whether Cylinder Live is installed (a few remote calls).
     private func refreshLiveState() {
-        guard mgr.rcready, !mgr.sceneTransitioning, let proc = mgr.sbProc, !running else { return }
+        guard mgr.rcready, !mgr.sceneTransitioning, let proc = mgr.sbProc, !running, !runner.step.busy else { return }
         DispatchQueue.global(qos: .userInitiated).async {
             guard let installed = Self.withSession(proc, { CylinderSpringBoardBridge.liveInstalled }) else { return }
-            DispatchQueue.main.async { liveInstalled = installed }
-        }
-    }
-
-    private func applyLive() {
-        let paths = selectedEffects.map { $0.path }
-        let randomize = prefs.randomized
-        var steps = ""
-        var applied = false
-        runInSession(name: "Apply to Home Screen") {
-            let result = CylinderSpringBoardBridge.applyLive(paths: paths, randomize: randomize)
-            steps = result.log
-            applied = result.ok
-            return (result.ok, result.message)
-        } completion: { _, _ in
-            // A failed apply has already removed whatever was installed before it.
-            liveInstalled = applied
-            hookInstalled = CylinderSpringBoardBridge.visibilityInstalled
-            for line in steps.split(separator: "\n").reversed() {
-                appendLog("  \(line)")
-            }
+            DispatchQueue.main.async { runner.installed = installed }
         }
     }
 
@@ -229,7 +206,7 @@ struct CylinderSpringBoardView: View {
             let (code, msg) = CylinderSpringBoardBridge.removeLive()
             return (code == 1 || code == 2, msg)
         } completion: { ok, _ in
-            if ok { liveInstalled = false }
+            if ok { runner.installed = false }
         }
     }
 

@@ -26,6 +26,9 @@ struct ContentView: View {
             List {
                 AlertsSection
                 KRWSection
+                #if !DISABLE_REMOTECALL
+                CylinderReapplySection(mgr: mgr)
+                #endif
                 RCSection
                 ActionsSection
                 DebugSection

@@ -72,6 +72,7 @@ enum {
     LV_STATE_LINK,          // UIUpdateLink or CADisplayLink that runs the tick
     LV_STATE_WAKE,
     LV_STATE_REST,
+    LV_STATE_PAGING,        // "pull friction" the scroll view had before
     LV_STATE_KEEP,
     LV_STATE_BASE_COUNT,
     // Only present when the icon visibility handling was changed:
@@ -695,6 +696,45 @@ static NSString *lv_bound_key(NSString *layer)
             layer, CLLiveAnimationKey];
 }
 
+#pragma mark - Page turn speed
+
+static bool lv_double(uint64_t obj, const char *getter, double *out)
+{
+    *out = 0;
+    return r_responds_main(obj, getter) &&
+           r_msg2_main_struct_ret(obj, getter, out, sizeof(*out), NULL, 0, NULL, 0, NULL, 0, NULL, 0);
+}
+
+static bool lv_set_double(uint64_t obj, const char *setter, double value)
+{
+    if (!r_responds_main(obj, setter)) return false;
+    r_msg2_main_raw(obj, setter, &value, sizeof(value), NULL, 0, NULL, 0, NULL, 0);
+    return r_last_main_ok();
+}
+
+/// The spring that settles a page after the finger lifts, per millisecond:
+/// velocity += pull * distance, then velocity *= friction.
+static bool lv_paging_read(uint64_t scrollView, double *pull, double *friction)
+{
+    return lv_double(scrollView, "_pagingSpringPull", pull) &&
+           lv_double(scrollView, "_pagingFriction", friction) &&
+           *pull > 0 && *pull < 1 && *friction > 0 && *friction < 1;
+}
+
+static bool lv_paging_write(uint64_t scrollView, double pull, double friction)
+{
+    return lv_set_double(scrollView, "_setPagingSpringPull:", pull) &&
+           lv_set_double(scrollView, "_setPagingFriction:", friction);
+}
+
+/// Runs the same spring `speed` times as fast: the time scale goes into the
+/// pull squared and into the friction as a power, which keeps its shape.
+static void lv_paging_scale(double speed, double *pull, double *friction)
+{
+    *pull *= speed * speed;
+    *friction = pow(*friction, speed);
+}
+
 #pragma mark - Install / remove
 
 static uint64_t lv_existing_state(uint64_t scrollView)
@@ -723,6 +763,12 @@ static bool lv_remove_state(const LVHome *home, uint64_t state)
     }
     if (r_responds_main(link, "invalidate")) lv_main(link, "invalidate", 0, 0, 0, 0);
     else lv_main(link, "setEnabled:", 0, 0, 0, 0);
+
+    double pull = 0, friction = 0;
+    NSString *paging = lv_read_string(lv_send(state, "objectAtIndex:", LV_STATE_PAGING, 0, 0, 0));
+    if (sscanf(paging.UTF8String ?: "", "%lf %lf", &pull, &friction) == 2 && pull > 0 && friction > 0) {
+        lv_paging_write(home->scrollView, pull, friction);
+    }
 
     // Let the pages run normally again and drop every baked animation.
     uint64_t numberClass = r_class("NSNumber");
@@ -866,7 +912,7 @@ static uint64_t lv_ship_table(LVBuild *b, CLLiveBakeResult *bake)
 }
 
 static bool lv_install(const LVHome *home, CLLiveSnapshot *snapshot, CLLiveBakeResult *bake,
-                       long previousHandling, NSString **why)
+                       long previousHandling, double turnSpeed, NSString **why)
 {
     LVBuild build;
     memset(&build, 0, sizeof(build));
@@ -1087,6 +1133,16 @@ static bool lv_install(const LVHome *home, CLLiveSnapshot *snapshot, CLLiveBakeR
         return false;
     }
 
+    double pull = 0, friction = 0;
+    bool paging = lv_paging_read(home->scrollView, &pull, &friction);
+    uint64_t pagingText = lv_string(b, paging
+        ? [NSString stringWithFormat:@"%.17g %.17g", pull, friction].UTF8String : "-");
+    if (!pagingText) {
+        if (why) *why = @"Could not store the page turn speed.";
+        r_release(b->keep);
+        return false;
+    }
+
     // --- let scrolling drive it ----------------------------------------------
     uint64_t state = lv_send(arrayClass, "new", 0, 0, 0, 0);
     lv_send(state, "addObject:", tick, 0, 0, 0);
@@ -1095,6 +1151,7 @@ static bool lv_install(const LVHome *home, CLLiveSnapshot *snapshot, CLLiveBakeR
     lv_send(state, "addObject:", link, 0, 0, 0);
     lv_send(state, "addObject:", wake, 0, 0, 0);
     lv_send(state, "addObject:", rest, 0, 0, 0);
+    lv_send(state, "addObject:", pagingText, 0, 0, 0);
     lv_send(state, "addObject:", b->keep, 0, 0, 0);
     uint64_t expected = LV_STATE_BASE_COUNT;
     if (previousHandling >= 0) {
@@ -1145,6 +1202,17 @@ static bool lv_install(const LVHome *home, CLLiveSnapshot *snapshot, CLLiveBakeR
         ok = r_last_main_ok();
     }
     if (modes) r_release(modes);
+
+    if (ok && turnSpeed != 1.0) {
+        if (paging) {
+            double fastPull = pull, fastFriction = friction;
+            lv_paging_scale(turnSpeed, &fastPull, &fastFriction);
+            ok = lv_paging_write(home->scrollView, fastPull, fastFriction);
+            lv_log(@"page turn speed %.2fx", turnSpeed);
+        } else {
+            lv_log(@"page turn speed not available on this iOS version");
+        }
+    }
 
     ok = ok && lv_invoke_main(rest) && !ch_remote_session_is_broken();
     if (!ok) {
@@ -1212,7 +1280,7 @@ int cl_live_remove(char *msg, int cap)
 
 /// Applies to one home screen. Returns the number of animated layers, or -1.
 static long lv_apply_home(const LVHome *home, CLCylinderEngine *engine, int scriptIndex,
-                          int samplesPerSide, NSString **why)
+                          int samplesPerSide, double turnSpeed, NSString **why)
 {
     uint64_t existing = lv_existing_state(home->scrollView);
     if (existing) {
@@ -1249,13 +1317,14 @@ static long lv_apply_home(const LVHome *home, CLCylinderEngine *engine, int scri
            (unsigned long)bake.archive.length);
     if (bake.message.length) lv_log(@"script messages: %@", bake.message);
 
-    if (!lv_install(home, snapshot, bake, previousHandling, why)) return -1;
+    if (!lv_install(home, snapshot, bake, previousHandling, turnSpeed, why)) return -1;
     return (long)(bake.animatedPageCount + bake.animatedIconCount);
 }
 
 int cl_live_apply(const char *const *paths, int count, int randomize,
-                  int samplesPerSide, char *msg, int cap, char *log, int logCap)
+                  int samplesPerSide, double turnSpeed, char *msg, int cap, char *log, int logCap)
 {
+    turnSpeed = isfinite(turnSpeed) && turnSpeed > 0 ? fmin(fmax(turnSpeed, 0.25), 4.0) : 1.0;
     gLVTrace = [NSMutableString string];
     int rc = 0;
     NSString *result = nil;
@@ -1301,7 +1370,7 @@ int cl_live_apply(const char *const *paths, int count, int randomize,
             if (homeCount > 1) lv_log(@"home screen %d of %d", i + 1, homeCount);
             NSString *homeWhy = nil;
             long layers = lv_apply_home(&homes[i], engine, scriptIndex,
-                                        samplesPerSide > 0 ? samplesPerSide : 40, &homeWhy);
+                                        samplesPerSide > 0 ? samplesPerSide : 40, turnSpeed, &homeWhy);
             if (layers < 0) {
                 lv_log(@"not applied: %@", homeWhy ?: @"unknown reason");
                 if (!firstFailure) firstFailure = homeWhy ?: @"Install failed.";

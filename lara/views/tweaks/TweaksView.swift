@@ -70,7 +70,6 @@ struct TweaksView: View {
                         .clipShape(Capsule())
                 }
             }
-            .disabled(!mgr.dsready)
         }
 
         Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
