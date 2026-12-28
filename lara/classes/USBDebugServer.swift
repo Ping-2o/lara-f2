@@ -30,6 +30,8 @@ final class USBDebugServer: ObservableObject {
     private var activeConnections: [ObjectIdentifier: ConnectionState] = [:]
     private let confirmLock = NSLock()
     private var pendingConfirms: [String: PendingConfirm] = [:]
+    // vnodebychdir() calls chdir() (process-global); serialize kernel stat lookups.
+    private let kernelStatLock = NSLock()
 
     struct PendingConfirm {
         let token: String
@@ -321,6 +323,10 @@ final class USBDebugServer: ObservableObject {
                      "warning": "Edits a plist key in place via VFS; invalid key/type can break system daemons. Read first, back up, re-read after."],
                     ["method": "POST", "path": "/cmd", "danger": "CRITICAL",
                      "warning": "Allowlisted live system actions (exploit, VFS, SBX, Screen Time disable/enable, respring); may kill daemons or panic."],
+                    ["method": "GET", "path": "/listdir", "danger": "READ-ONLY",
+                     "warning": "Kernel namecache directory listing; does not open files, so EPERM-denied entries are listed by name/type only."],
+                    ["method": "GET", "path": "/stat", "danger": "READ-ONLY",
+                     "warning": "Stat + kernel APFS uid/gid/mode via namecache vnode; does not open the file, so EPERM-denied files can still be identified."],
                 ],
             ])
 
@@ -329,6 +335,20 @@ final class USBDebugServer: ObservableObject {
             let all = globallogger.logs
             let tail = Array(all.suffix(max(0, min(n, all.count))))
             return .text(200, "OK", tail.joined(separator: "\n") + "\n")
+
+        case ("GET", "/listdir"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            let rawLimit = Int(query["limit"] ?? "1000") ?? 1000
+            let limit = min(max(rawLimit, 1), 10000)
+            return handleListDir(target, limit: limit, headers: readHeaders)
+
+        case ("GET", "/stat"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            return handleStat(target, headers: readHeaders)
 
         case ("GET", "/file"):
             guard let target = query["path"], isValidPath(target) else {
@@ -657,6 +677,99 @@ final class USBDebugServer: ObservableObject {
         var padded = finalData
         while padded.count < original.count { padded.append(0x0A) }
         return writeFile(path, padded)
+    }
+
+    // MARK: - Kernel namecache listing / stat (read-only, no open())
+
+    private func handleListDir(_ target: String, limit: Int, headers: [String: String]) -> Response {
+        guard vfs_isready() else {
+            return .text(503, "Service Unavailable",
+                         "VFS not ready. Run Exploit, then Initialize System first.")
+        }
+        var ptr: UnsafeMutablePointer<vfs_entry_t>?
+        var count: Int32 = 0
+        let r = vfs_listdir(target, &ptr, &count)
+        guard r == 0, let entries = ptr else {
+            return .text(404, "Not Found", "vfs_listdir failed for \(target) (r=\(r))")
+        }
+        defer { vfs_freelisting(entries) }
+
+        let kinds: [Int: String] = [0: "unknown", 1: "fifo", 2: "char", 4: "dir",
+                                   6: "block", 8: "file", 10: "symlink", 12: "socket"]
+        var out: [[String: Any]] = []
+        let n = min(Int(count), limit)
+        for i in 0..<n {
+            let e = entries[i]
+            let name = withUnsafePointer(to: e.name) { p in
+                p.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
+            }
+            let t = Int(e.d_type)
+            out.append(["name": name, "type": t, "kind": kinds[t] ?? "unknown", "isDir": t == 4])
+        }
+        return .json(200, "OK", [
+            "path": target,
+            "count": Int(count),
+            "truncated": Int(count) > limit,
+            "entries": out,
+        ], headers: headers)
+    }
+
+    private func handleStat(_ target: String, headers: [String: String]) -> Response {
+        var info: [String: Any] = ["path": target, "vfsReady": vfs_isready()]
+
+        // Kernel size via namecache resolvepath (no open).
+        let ksize = vfs_filesize(target)
+        info["kernelSize"] = Int(ksize)
+
+        // Foundation attributes (stat-based; does not need read permission on the file).
+        if let attrs = try? FileManager.default.attributesOfItem(atPath: target) {
+            info["exists"] = true
+            if let v = attrs[.posixPermissions] as? NSNumber {
+                info["posixPermissions"] = String(format: "%04o", v.intValue)
+            }
+            if let v = attrs[.size] as? NSNumber { info["fmSize"] = v.int64Value }
+            if let v = attrs[.type] as? FileAttributeType { info["type"] = v.rawValue }
+            if let v = attrs[.ownerAccountName] as? String { info["ownerName"] = v }
+            if let v = attrs[.groupOwnerAccountName] as? String { info["groupName"] = v }
+            if let v = attrs[.modificationDate] as? Date {
+                info["modificationDate"] = ISO8601DateFormatter().string(from: v)
+            }
+        } else {
+            info["exists"] = false
+        }
+
+        // Kernel APFS uid/gid/mode via namecache vnode (no open):
+        // vnodebychdir(parent) -> vn_childvnode(...) -> vn_fsnode(...) -> apfs_get*
+        kernelStatLock.lock()
+        var childV: UInt64 = 0
+        if target == "/" {
+            childV = vnodebychdir("/")
+        } else {
+            let ns = target as NSString
+            let parent = ns.deletingLastPathComponent
+            let base = ns.lastPathComponent
+            let dirV = vnodebychdir(parent)
+            if dirV != 0 && dirV != UInt64.max {
+                childV = vn_childvnode(dirV, base, 0)
+            }
+        }
+        kernelStatLock.unlock()
+
+        if childV != 0 && childV != UInt64.max {
+            info["kernelFound"] = true
+            let fsnode = vn_fsnode(childV)
+            if fsnode != 0 && fsnode != UInt64.max {
+                info["uid"] = Int(apfs_getuid(fsnode))
+                info["gid"] = Int(apfs_getgid(fsnode))
+                let m = apfs_getmode(fsnode)
+                info["mode"] = String(format: "%04o", m)
+                info["modeDecimal"] = Int(m)
+            }
+        } else {
+            info["kernelFound"] = false
+        }
+
+        return .json(200, "OK", info, headers: headers)
     }
 
     // MARK: - Allowlisted commands

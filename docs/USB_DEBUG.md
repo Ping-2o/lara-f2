@@ -73,6 +73,9 @@ Sensitive reads (`disabled.plist`, `EffectiveUserSettings.plist`, `Configuration
    python3 tools/lara_usb.py plist /private/var/mobile/Library/UserConfigurationProfiles/EffectiveUserSettings.plist
    python3 tools/lara_usb.py cat /private/var/db/com.apple.xpc.launchd/disabled.plist --out disabled.plist
    python3 tools/lara_usb.py logs 100
+   # Kernel namecache listing/stat (read-only; works on files open() denies, e.g. RMAdminStore):
+   python3 tools/lara_usb.py listdir "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd"
+   python3 tools/lara_usb.py stat "/private/var/mobile/Library/Application Support/com.apple.remotemanagementd/RMAdminStore-Local.sqlite"
 
    # Preview (exit code 2, no changes made):
    python3 tools/lara_usb.py plist-set /private/var/mobile/Library/UserConfigurationProfiles/EffectiveUserSettings.plist \
@@ -99,6 +102,8 @@ via `iproxy`); "Allow LAN binding" switches to `0.0.0.0` and should be left off.
 | `GET /status` | `dsready`, `vfsready`, `sbxready`, `rcready`, `hasOffsets`, `vfs_isready`, `dangerMode`, `mutationsAllowed`, `twoStepConfirmation` |
 | `GET /danger` | all danger warnings, required flow, and endpoint risk levels |
 | `GET /logs?lines=N` | tail of app logs |
+| `GET /listdir?path=<abs>&limit=N` | **READ-ONLY**; kernel namecache listing (`vfs_listdir`) — no `open()`, so EPERM-denied entries still list by name/type |
+| `GET /stat?path=<abs>` | **READ-ONLY**; `stat()` attributes + kernel size (`vfs_filesize`) + APFS uid/gid/mode via namecache vnode (`vnodebychdir`/`vn_childvnode`/`vn_fsnode`/`apfs_get*`) — no `open()` |
 | `GET /file?path=<abs>` | raw file bytes (+ `X-Lara-Danger` on sensitive paths) |
 | `PUT /file?path=<abs>` | **CRITICAL, two-step**; overwrite file (size constraint below) |
 | `GET /plist?path=<abs>` | plist as JSON |

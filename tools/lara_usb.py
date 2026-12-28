@@ -46,7 +46,8 @@ class Client:
         if confirm_token:
             p["confirm"] = "1"
         if p:
-            url += "?" + urllib.parse.urlencode(p)
+            # quote_via=quote encodes space as %20 (server does not decode '+' as space)
+            url += "?" + urllib.parse.urlencode(p, quote_via=urllib.parse.quote)
         headers = {"X-Lara-Token": self.token}
         if content_type:
             headers["Content-Type"] = content_type
@@ -164,6 +165,15 @@ def main():
     p.add_argument("path")
     p.add_argument("--out", help="write bytes to this local file instead of stdout")
 
+    p = sub.add_parser("listdir", aliases=["ls"],
+                       help="list a directory via kernel namecache (no open; read-only)")
+    p.add_argument("path")
+    p.add_argument("--limit", type=int, default=1000)
+    p.add_argument("--json", action="store_true", help="print raw JSON")
+
+    p = sub.add_parser("stat", help="stat + kernel APFS uid/gid/mode (no open; read-only)")
+    p.add_argument("path")
+
     p = sub.add_parser("put", help="write a file (PREVIEW by default; dangerous)")
     p.add_argument("path")
     p.add_argument("file", nargs="?", help="local file to upload")
@@ -224,6 +234,20 @@ def main():
                     print(f"wrote {len(data)} bytes -> {rest[2]}")
                 else:
                     sys.stdout.buffer.write(data)
+            elif cmd in ("listdir", "ls"):
+                if not rest:
+                    raise ValueError("listdir needs a path")
+                raw = c.call("GET", "/listdir", params={"path": rest[0]})
+                if "--json" in rest:
+                    print_json(raw)
+                else:
+                    for entry in json.loads(raw).get("entries", []):
+                        suffix = "/" if entry.get("isDir") else ""
+                        print(f"{entry.get('name','')}{suffix}  [{entry.get('kind','?')}]")
+            elif cmd == "stat":
+                if not rest:
+                    raise ValueError("stat needs a path")
+                print_json(c.call("GET", "/stat", params={"path": rest[0]}))
             elif cmd == "put":
                 if not rest:
                     raise ValueError("put needs a path")
@@ -289,6 +313,7 @@ def main():
                 break
             if line == "help":
                 print("status | danger | logs [N] | cat PATH [--out FILE] | plist PATH")
+                print("listdir PATH [--json] | stat PATH  (read-only, kernel namecache)")
                 print("put|plist-set|plist-remove|cmd ...  (preview-only; execute via CLI --confirm --ack DANGER)")
                 continue
             import shlex
@@ -313,6 +338,16 @@ def main():
                 print(f"wrote {len(data)} bytes -> {args.out}")
             else:
                 sys.stdout.buffer.write(data)
+        elif args.cmd in ("listdir", "ls"):
+            raw = c.call("GET", "/listdir", params={"path": args.path, "limit": str(args.limit)})
+            if args.json:
+                print_json(raw)
+            else:
+                for entry in json.loads(raw).get("entries", []):
+                    suffix = "/" if entry.get("isDir") else ""
+                    print(f"{entry.get('name','')}{suffix}  [{entry.get('kind','?')}]")
+        elif args.cmd == "stat":
+            print_json(c.call("GET", "/stat", params={"path": args.path}))
         elif args.cmd == "put":
             if args.data is not None:
                 data = args.data.encode()
