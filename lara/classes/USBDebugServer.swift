@@ -1176,8 +1176,10 @@ final class USBDebugServer: ObservableObject {
     }
 
     private func rcCallRaw(_ proc: RemoteCall, _ name: String, _ args: [UInt64] = []) -> UInt64 {
-        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
-        let ptr = dlsym(rtldDefault, name)
+        // Resolve shared-cache symbols for the TARGET process: lara's dlsym
+        // result adjusted by the target's dyld shared-cache slide delta.
+        let resolved = name.withCString { rc_target_address_for_symbol(proc, $0) }
+        let ptr: UnsafeMutableRawPointer? = resolved != 0 ? UnsafeMutableRawPointer(bitPattern: UInt(resolved)) : nil
         var argsCopy = args
         return name.withCString { (cName: UnsafePointer<CChar>) -> UInt64 in
             UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
@@ -2104,6 +2106,15 @@ extension USBDebugServer {
         return usbJSON(["ok": true, "proc": usbHex(ds_get_our_proc()), "task": usbHex(ds_get_our_task())])
     }
 
+    private func scriptSharedSlideInfo(_ process: String) -> String {
+        var delta: Int64 = 0
+        var mmap: UInt64 = 0
+        let ok = process.withCString { rc_shared_slide_delta_for_process($0, &delta, &mmap) }
+        if !ok { return usbJErr("shared-cache slide delta unavailable for \(process)") }
+        let dhex = delta < 0 ? "-0x" + String(-delta, radix: 16) : "0x" + String(delta, radix: 16)
+        return usbJSON(["ok": true, "delta": dhex, "deltaDec": Int(delta), "targetMmap": usbHex(mmap)])
+    }
+
     private func rcAllocTargetString(_ proc: RemoteCall, _ s: String) -> UInt64 {
         var bytes = Array(s.utf8)
         bytes.append(0)
@@ -2365,6 +2376,28 @@ extension USBDebugServer {
             plistWrite: function(p, value) { return __unwrap(__plistWriteJson(String(p), JSON.stringify(value))); },
             kernelBase: function() { return __unwrap(__kernelBase()); },
             ownProc: function() { return __unwrap(__ownProc()); },
+            sharedSlideInfo: function(process) { return __unwrap(__sharedSlideInfo(String(process))); },
+            sharedSlideDelta: function(process) { return this.sharedSlideInfo(process).delta; },
+            processInfo: function(nameOrPid) {
+                var procs = this.procList('');
+                var hit = null;
+                for (var i = 0; i < procs.length; i++) {
+                    var p = procs[i];
+                    if (typeof nameOrPid === 'number') { if (p.pid === nameOrPid) { hit = p; break; } }
+                    else if (p.name === String(nameOrPid)) { hit = p; break; }
+                }
+                if (!hit) return null;
+                try {
+                    var proc = BigInt(lara.stripPtr(hit.kaddr));
+                    var readPtr = function(a) { return BigInt(lara.stripPtr(lara.kread64('0x' + a.toString(16)))); };
+                    var procRo = readPtr(proc + 24n);
+                    var task = readPtr(procRo + 8n);
+                    var vmMap = readPtr(task + 40n);
+                    return { pid: hit.pid, name: hit.name, proc: '0x' + proc.toString(16),
+                             procRo: '0x' + procRo.toString(16), task: '0x' + task.toString(16),
+                             vmMap: '0x' + vmMap.toString(16) };
+                } catch (e) { return { pid: hit.pid, name: hit.name, error: String(e) }; }
+            },
             readBytes: function(p, n) { return __b64ToBytes(__unwrap(__memRead(String(p), String(n))).data); },
             writeBytes: function(p, bytes) { return __unwrap(__memWrite(String(p), __bytesToB64(bytes))); },
             readCString: function(p, max) { return __bytesToCString(__b64ToBytes(__unwrap(__memRead(String(p), String(max === undefined ? 256 : max))).data)); },
@@ -2383,8 +2416,10 @@ extension USBDebugServer {
                 initProcess: function(process, service, framework) { return __unwrap(__rcInitProcess(process, service || '', framework || '')); },
                 readBase64: function(process, path, max) { return __unwrap(__rcReadB64(process, path, String(max === undefined ? 16777216 : max))).data; },
                 readFile: function(process, path, max) { return __b64dec(__unwrap(__rcReadB64(process, path, String(max === undefined ? 16777216 : max))).data); },
+                readBytesFile: function(process, path, max) { return __b64ToBytes(lara.rc.readBase64(process, path, max)); },
                 writeBase64: function(process, path, b64) { return __unwrap(__rcWriteB64(process, path, b64)); },
                 writeFile: function(process, path, text) { return __unwrap(__rcWriteB64(process, path, __b64enc(text))); },
+                writeFileBytes: function(process, path, bytes) { return lara.rc.writeBase64(process, path, __bytesToB64(bytes)); },
                 delete: function(process, path) { return __unwrap(__rcDelete(process, path)); },
                 mkdir: function(process, path) { return __unwrap(__rcMkdir(process, path)); },
                 call: function(process, symbol, args) {
@@ -2413,6 +2448,9 @@ extension USBDebugServer {
                 },
                 dlsym: function(process, symbol) {
                     return __unwrap(__rcDlsym(process, String(symbol))).addr;
+                },
+                dlsymStripped: function(process, symbol) {
+                    return lara.stripPtr(this.dlsym(process, symbol));
                 },
                 callAddr: function(process, addr, args) {
                     var hx = []; var a = args || [];
@@ -2445,6 +2483,7 @@ extension USBDebugServer {
                     var a = [obj, sel].concat(args || []);
                     return lara.rc.callAddr(process, msg, a);
                 },
+                slideDelta: function(process) { return lara.sharedSlideDelta(process); },
                 destroy: function() { return __unwrap(__rcDestroy()); }
             },
             kread64: function(a) { return __unwrap(__kread64(String(a))).value; },
@@ -2457,6 +2496,9 @@ extension USBDebugServer {
             kwrite8: function(a, v) { return __unwrap(__kwrite8(String(a), String(v))); },
             kreadBuf: function(a, n) { return __unwrap(__kreadBuf(String(a), String(n))).data; },
             kwriteBuf: function(a, b64) { return __unwrap(__kwriteBuf(String(a), b64)); },
+            kreadBytes: function(a, n) { return __b64ToBytes(__unwrap(__kreadBuf(String(a), String(n))).data); },
+            kwriteBytes: function(a, bytes) { return __unwrap(__kwriteBuf(String(a), __bytesToB64(bytes))); },
+            readKernelCString: function(a, max) { return __bytesToCString(this.kreadBytes(a, max === undefined ? 256 : max)); },
             dlsym: function(name) { return __unwrap(__dlsym(name)).addr; },
             dlsymSigned: function(name) { return __unwrap(__dlsymSigned(name)).addr; },
             stripPtr: function(ptr) { return __unwrap(__stripPtr(String(ptr))).addr; },
@@ -2513,6 +2555,7 @@ extension USBDebugServer {
         let plistWriteJS: @convention(block) (String, String) -> String = { [weak self] p, v in self?.scriptPlistWriteJSON(p, v) ?? usbJErr("gone") }
         let kernelBaseJS: @convention(block) () -> String = { [weak self] in self?.scriptKernelBase() ?? usbJErr("gone") }
         let ownProcJS: @convention(block) () -> String = { [weak self] in self?.scriptOwnProcTask() ?? usbJErr("gone") }
+        let sharedSlideInfoJS: @convention(block) (String) -> String = { [weak self] p in self?.scriptSharedSlideInfo(p) ?? usbJErr("gone") }
         let wakeJS: @convention(block) (String) -> String = { svc in
             svc.withCString { lara_usdbg_xpc_wake($0) }
             return usbJSON(["ok": true])
@@ -2631,6 +2674,7 @@ extension USBDebugServer {
         installJS("__plistWriteJson", plistWriteJS, in: ctx)
         installJS("__kernelBase", kernelBaseJS, in: ctx)
         installJS("__ownProc", ownProcJS, in: ctx)
+        installJS("__sharedSlideInfo", sharedSlideInfoJS, in: ctx)
         installJS("__wake", wakeJS, in: ctx)
         installJS("__notify", notifyJS, in: ctx)
         installJS("__b64enc", b64enc, in: ctx)
