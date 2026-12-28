@@ -626,7 +626,7 @@ final class laramgr: ObservableObject {
             // Foreground resume reinitializes the Terminus runtime over the
             // cached slide/context via ds_resume_carrier().
             ds_suspend_carrier()
-            print("[lifecycle] suspendForBackground: carrier suspended (Terminus runtime stopped clean)")
+            print("[lifecycle] suspendForBackground: carrier suspended (socket queue restored; runtime retained)")
             print("[lifecycle] suspendForBackground cleanup done (carrier suspended)")
             fflush(stdout)
             DispatchQueue.main.async {
@@ -762,37 +762,11 @@ final class laramgr: ObservableObject {
                     logmsg("lifecycle foreground: preserving exploit and RemoteCall")
                 }
             } else {
-                // Fast foreground resume: ds_resume_carrier switches to the
-                // already-initialized Terminus ANE-direct runtime (or reopens
-                // the socket carrier) without ds_run/proc-walk. Run it directly
-                // on main (sub-ms) instead of queueing behind cleanup work.
-                sceneResume.invalidate(suspended: false)
-                let t0 = CFAbsoluteTimeGetCurrent()
-                let rr = ds_resume_carrier()
-                let ms = (CFAbsoluteTimeGetCurrent() - t0) * 1000.0
-                print(String(format: "[lifecycle] fast resume carrier=%d hadRc=%d resume_ms=%.1f", rr, wasRcReadyBeforeLifecycle ? 1 : 0, ms))
-                fflush(stdout)
-                if rr == 0 {
-                    if wasRcReadyBeforeLifecycle {
-                        wasRcReadyBeforeLifecycle = false
-                        if ds_hw_mte_enabled() != 0 {
-                            logmsg("lifecycle foreground: MTE hardware — automatic RemoteCall resume disabled (tap Initialize RemoteCall manually)")
-                        } else {
-                            logmsg("lifecycle foreground: fast resume ok; rebuilding RemoteCall")
-                            rcinitRecovering(process: "SpringBoard", migbypass: false)
-                        }
-                    } else {
-                        logmsg("lifecycle foreground: fast resume ok; exploit preserved")
-                    }
-                } else {
-                    rcLastError = "Background resume failed (\(rr)); retrying."
-                    logmsg("lifecycle foreground: fast resume failed (\(rr)); scheduling retry")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                        guard let self, self.sceneIsActive, self.dsready,
-                              !self.backgroundSuspendInFlight, !self.lifecycleTeardownInFlight else { return }
-                        self.handleSceneBecameActive()
-                    }
-                }
+                // Foreground resume must run off-main: reopen the socket
+                // carrier (39-bit) or keep the retained persistent bulk
+                // session (42-bit MTE) on cleanupQueue, with SceneResume
+                // generation checks.
+                resumeAfterBackground()
             }
             return
         }
