@@ -1339,6 +1339,22 @@ final class USBDebugServer: ObservableObject {
             return .json(200, "OK", ["ok": true, "already": true, "process": "remotemanagementd",
                                      "pid": Int(existing.pid), "getpid": Int(got)], headers: ["X-Lara-Danger": "CRITICAL: RemoteCall session already active"])
         }
+        // Idle daemons have all threads blocked in kernel waits, so the guard AST
+        // only fires once the thread returns to userspace. Ping its Mach service from
+        // the SpringBoard RC session while RemoteCall waits for the guard exception.
+        let sb = mgr.sbProc
+        let pingerDeadline = Date().addingTimeInterval(20)
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            while Date() < pingerDeadline {
+                if let sb = sb, sb.isTargetAlive, !sb.isBroken {
+                    self?.rcOpLock.lock()
+                    wake_up_daemon(sb, "com.apple.remotemanagementd", nil)
+                    self?.rcOpLock.unlock()
+                }
+                usleep(400_000)
+            }
+        }
+        print("[usbdebug] rcinit_remotemanagementd: wake pings started")
         let sem = DispatchSemaphore(value: 0)
         var created: RemoteCall?
         mgr.rcinitDaemon(serviceName: "com.apple.remotemanagementd", framework: nil,
