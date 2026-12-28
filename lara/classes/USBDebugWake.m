@@ -8,8 +8,35 @@
 //
 
 #import <Foundation/Foundation.h>
+#import <JavaScriptCore/JavaScriptCore.h>
 #import <xpc/xpc.h>
 #import <notify.h>
+
+// Private/exported JavaScriptCore symbols (present in the iOS SDK tbd, but not
+// declared in public headers): obtain a context's group and set a watchdog that
+// terminates execution when the callback returns true.
+typedef bool (*LaraJSShouldTerminateCallback)(JSContextRef ctx, void *context);
+extern JSContextGroupRef JSContextGetGroup(JSContextRef ctx);
+extern void JSContextGroupSetExecutionTimeLimit(JSContextGroupRef group,
+                                                double limit,
+                                                LaraJSShouldTerminateCallback callback,
+                                                void *context);
+
+static bool lara_usdbg_js_should_terminate(JSContextRef ctx, void *context) {
+    (void)ctx;
+    (void)context;
+    return true;
+}
+
+void lara_usdbg_js_set_timeout(void *ctxObj, double seconds) {
+    if (!ctxObj) return;
+    JSContext *ctx = (__bridge JSContext *)ctxObj;
+    JSGlobalContextRef global = ctx.JSGlobalContextRef;
+    if (!global) return;
+    JSContextGroupRef group = JSContextGetGroup(global);
+    if (!group) return;
+    JSContextGroupSetExecutionTimeLimit(group, seconds, lara_usdbg_js_should_terminate, NULL);
+}
 
 void lara_usdbg_xpc_wake(const char *service) {
     if (!service) return;

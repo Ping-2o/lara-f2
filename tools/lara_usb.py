@@ -249,6 +249,8 @@ def main():
     p.add_argument("file", nargs="?", help="local .js file to upload")
     p.add_argument("--code", help="JS source string")
     p.add_argument("--path", help="run a .js file already on the device")
+    p.add_argument("--script-timeout", type=float, default=None,
+                   help="server-side JS execution timeout seconds (1-600, default 120)")
     add_confirm_flags(p, subparser=True)
 
     sub.add_parser("repl", help="interactive command loop")
@@ -493,19 +495,24 @@ def main():
                 "path": args.path, "op": "remove", "key": args.key,
             }, confirm=confirm, ack=ack).decode(), end="")
         elif args.cmd == "script":
+            params = {}
+            if args.script_timeout is not None:
+                if not (1 <= args.script_timeout <= 600):
+                    raise ValueError("--script-timeout must be within 1..600 seconds")
+                params["timeout"] = str(args.script_timeout)
+                # Keep the HTTP request alive past the server-side JS timeout.
+                c.timeout = max(c.timeout, int(args.script_timeout) + 15)
             if args.code is not None:
                 code = args.code.encode()
-                params = None
             elif args.file:
                 with open(args.file, "rb") as f:
                     code = f.read()
-                params = None
             elif args.path:
                 code = None
-                params = {"path": args.path}
+                params["path"] = args.path
             else:
                 raise ValueError("script needs a local .js file, --code, or --path")
-            out = c.mutate("POST", "/script", params=params, data=code,
+            out = c.mutate("POST", "/script", params=params or None, data=code,
                            content_type="text/javascript; charset=utf-8",
                            confirm=confirm, ack=ack)
             print_json(out.decode())

@@ -116,7 +116,7 @@ via `iproxy`); "Allow LAN binding" switches to `0.0.0.0` and should be left off.
 | `POST /rc/delete?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target `unlink` |
 | `POST /rc/mkdir?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target `mkdir` 0755 |
 | `POST /cmd` actions `rcinit_springboard`, `rcinit_remotemanagementd`, `rcgetpid_remotemanagementd`, `rcdestroy`, `signal_remotemanagementd` (`{"signal":9\|15\|17\|19}`) | **CRITICAL, two-step**; RemoteCall session lifecycle (SpringBoard first, then daemon) and POSIX signals to remotemanagementd |
-| `POST /script` (JS body or `?path=<abs>`) | **CRITICAL, two-step**; runs JavaScript inside lara with full capability bridge (see Scripting below) — updates via `/file` + `/script` need no rebuild |
+| `POST /script` (JS body or `?path=<abs>`, optional `&timeout=<seconds>` default 120 clamp 1...600) | **CRITICAL, two-step**; runs JavaScript inside lara with full capability bridge (see Scripting below) — updates via `/file` + `/script` need no rebuild |
 
 ### Scripting (JavaScriptCore)
 
@@ -137,6 +137,14 @@ lara.rc.readFile(process, path, max) / lara.rc.readBase64(...)
 lara.rc.writeFile(process, path, text) / lara.rc.writeBase64(...)  // backup+verify when readable
 lara.rc.delete(process, path) / lara.rc.mkdir(process, path)
 lara.rc.call(process, "symbolName", [arg1, arg2])  // ints/hex strings, up to 8 args -> hex result
+lara.rc.pid(process)                               // live session pid, or null
+lara.rc.memReadBase64(process, ptrHex, size)       // remote_read -> base64 (size <= 64 MiB)
+lara.rc.memWriteBase64(process, ptrHex, b64)       // remote_write (<= 64 MiB)
+lara.rc.alloc(process, size)                       // target malloc -> pointer hex
+lara.rc.allocString(process, str)                  // target malloc + UTF-8 string + NUL -> pointer hex
+lara.rc.free(process, ptrHex)                      // target free
+lara.rc.dlsym(process, "symbolName")               // target dlsym(RTLD_DEFAULT) -> address hex
+lara.rc.callAddr(process, addrHex, [arg1, arg2])   // call arbitrary target address, up to 8 args -> hex
 lara.rc.destroy()
 // kernel R/W
 lara.kread64/kread32/kread16/kread8(addrHex) -> hex string
@@ -154,8 +162,15 @@ lara.sleep(ms); print(...)/console.log(...); lara.b64encode/decode(str)
 - Addresses/values are hex strings (or numbers for small ints); use `BigInt("0x...")` in JS for arithmetic.
 - Scripts run with lara's full privileges: no per-write confirmation inside the script; the two-step
   `Allow Dangerous Writes` + confirm gate at `POST /script` launch is the control point.
-- Keep scripts terminating; there is no execution timeout yet. `__logs`/print output is returned as `logs`.
-- CLI: `python3 tools/lara_usb.py --confirm --ack DANGER script local.js` (or `--code '...'` / `--path /private/.../Documents/script.js`).
+- Scripts run with a JavaScriptCore watchdog: `POST /script?timeout=<seconds>` (default 120,
+  clamped to 1...600). The watchdog terminates runaway JS. `POST /script?path=` binds the
+  referenced file's contents into the confirmation digest, so changing the on-device script
+  between preview and confirm fails the digest check.
+- `__logs`/print output is returned as `logs`.
+- CLI: `python3 tools/lara_usb.py --confirm --ack DANGER script local.js` (or `--code '...'` /
+  `--path /private/.../Documents/script.js`). Use `--script-timeout N` to set the server-side
+  JS timeout (the client HTTP timeout is raised to `N + 15`); the global `--timeout N` still
+  controls the HTTP request timeout for all commands.
 | `POST /plist?path=<abs>&op=set\|remove&key=<dot.path>&type=bool\|int\|string&value=...` | **CRITICAL, two-step**; targeted plist edit |
 | `POST /cmd` | **CRITICAL, two-step**; JSON `{"action":"run\|vfsinit\|sbxescape\|screentime_disable\|screentime_enable\|respring"}` |
 

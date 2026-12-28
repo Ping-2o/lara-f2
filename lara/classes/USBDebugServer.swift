@@ -40,6 +40,7 @@ final class USBDebugServer: ObservableObject {
     private let rcOpLock = NSLock()
     private var rcDaemonProc: RemoteCall?
     private var rcExtraSessions: [String: RemoteCall] = [:]
+    private let scriptLock = NSLock()
 
     struct PendingConfirm {
         let token: String
@@ -78,7 +79,13 @@ final class USBDebugServer: ObservableObject {
         rcSessionLock.unlock()
         let all = ([proc] + extras).compactMap { $0 }
         if !all.isEmpty {
-            DispatchQueue.global(qos: .utility).async {
+            DispatchQueue.global(qos: .utility).async { [weak self] in
+                guard let self else {
+                    for p in all { p.destroy() }
+                    return
+                }
+                self.rcOpLock.lock()
+                defer { self.rcOpLock.unlock() }
                 for p in all { p.destroy() }
                 print("[usbdebug] destroyed \(all.count) daemon RC session(s) on background/stop")
             }
@@ -245,9 +252,10 @@ final class USBDebugServer: ObservableObject {
             let value = String(line[line.index(after: colon)...]).trimmingCharacters(in: .whitespaces)
             headers[key] = value
         }
-        let contentLength = Int(headers["content-length"] ?? "0") ?? 0
+        let rawContentLength = Int(headers["content-length"] ?? "0") ?? 0
+        let contentLength = max(0, rawContentLength)
         let bodyStart = headerEnd.upperBound
-        guard buffer.count - bodyStart >= contentLength else { return nil }
+        guard bodyStart <= buffer.count, buffer.count - bodyStart >= contentLength else { return nil }
         let body = buffer.subdata(in: bodyStart..<(bodyStart + contentLength))
         return Request(method: String(parts[0]).uppercased(),
                        target: String(parts[1]),
@@ -560,7 +568,9 @@ final class USBDebugServer: ObservableObject {
             guard let code = source, !code.isEmpty else {
                 return .text(400, "Bad Request", "Empty script (supply JS body or ?path=)")
             }
-            return runScript(code)
+            let rawTimeout = Double(query["timeout"] ?? "120") ?? 120
+            let timeout = rawTimeout.isFinite ? min(max(rawTimeout, 1), 600) : 120
+            return runScript(code, timeout: timeout)
 
         case ("POST", "/cmd"):
             guard let obj = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any],
@@ -635,12 +645,22 @@ final class USBDebugServer: ObservableObject {
 
     private func requestDigest(_ req: Request) -> String {
         let url = URL(string: req.target) ?? URL(fileURLWithPath: "/")
-        let items = (URLComponents(url: url, resolvingAgainstBaseURL: false)?.queryItems ?? [])
+        let comps = URLComponents(url: url, resolvingAgainstBaseURL: false)
+        let queryItems = comps?.queryItems ?? []
+        let items = queryItems
             .filter { $0.name != "confirm" }
             .map { "\($0.name)=\($0.value ?? "")" }
             .sorted()
         var data = Data((req.method + " " + url.path + "?" + items.joined(separator: "&") + "\n").utf8)
         data.append(req.body)
+        if req.method == "POST", url.path == "/script",
+           let scriptPath = queryItems.first(where: { $0.name == "path" })?.value,
+           !scriptPath.isEmpty, isValidPath(scriptPath) {
+            if case .success(let scriptData) = readFile(scriptPath) {
+                data.append(Data("\nSCRIPT_FILE\n".utf8))
+                data.append(scriptData)
+            }
+        }
         return SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
     }
 
@@ -753,10 +773,17 @@ final class USBDebugServer: ObservableObject {
             .appendingPathComponent("USBDebugBackups", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         let name = (path as NSString).lastPathComponent
-        let stamp = ISO8601DateFormatter().string(from: Date()).replacingOccurrences(of: ":", with: "-")
-        let dest = dir.appendingPathComponent("\(stamp)_\(name)")
-        try? original.write(to: dest)
-        print("[usbdebug] backup -> \(dest.path)")
+        let ms = Int64((Date().timeIntervalSince1970 * 1000.0).rounded())
+        var rnd = [UInt8](repeating: 0, count: 4)
+        _ = SecRandomCopyBytes(kSecRandomDefault, rnd.count, &rnd)
+        let suffix = rnd.map { String(format: "%02x", $0) }.joined()
+        let dest = dir.appendingPathComponent("\(ms)_\(suffix)_\(name)")
+        do {
+            try original.write(to: dest)
+            print("[usbdebug] backup -> \(dest.path)")
+        } catch {
+            print("[usbdebug] backup FAILED -> \(dest.path): \(error)")
+        }
     }
 
     private func writeFile(_ path: String, _ data: Data) -> Result<Void, FSError> {
@@ -1158,6 +1185,20 @@ final class USBDebugServer: ObservableObject {
         }
     }
 
+    private func rcCallPointer(_ proc: RemoteCall, _ addr: UInt64, _ args: [UInt64] = []) -> UInt64 {
+        var argsCopy = args
+        let name = "callAddr_" + String(addr, radix: 16)
+        return name.withCString { (cName: UnsafePointer<CChar>) -> UInt64 in
+            UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
+                proc.doStable(withTimeout: 100,
+                              functionName: UnsafeMutablePointer(mutating: cName),
+                              functionPointer: UnsafeMutableRawPointer(bitPattern: UInt(addr)),
+                              args: buffer.baseAddress,
+                              argCount: UInt(args.count))
+            })
+        }
+    }
+
     private func rcErrno(_ proc: RemoteCall) -> Int32 {
         let p = rcCallRaw(proc, "__error", [])
         guard p != 0 else { return 0 }
@@ -1418,14 +1459,7 @@ final class USBDebugServer: ObservableObject {
             rcOpLock.unlock()
             return .json(200, "OK", ["ok": true, "pid": Int(proc.pid), "getpid": Int(got), "alive": proc.isTargetAlive])
         case "rcdestroy":
-            rcSessionLock.lock()
-            let d = rcDaemonProc
-            rcDaemonProc = nil
-            let extras = Array(rcExtraSessions.values)
-            rcExtraSessions.removeAll()
-            rcSessionLock.unlock()
-            d?.destroy()
-            for p in extras { p.destroy() }
+            destroyDaemonSessionsSerialized()
             mgr.rcdestroy()
             return .json(202, "Accepted", ["ok": true, "action": action])
         case "signal_remotemanagementd":
@@ -1626,20 +1660,26 @@ extension USBDebugServer {
             return ["ok": false, "error": "SpringBoard RemoteCall session required first"]
         }
         if let existing = rcSession(process: process) {
+            rcOpLock.lock()
             let got = rcCallRaw(existing, "getpid", [])
+            rcOpLock.unlock()
             return ["ok": true, "already": true, "process": process,
                     "pid": Int(existing.pid), "getpid": Int(got)]
+        }
+        guard sb.isTargetAlive, !sb.isBroken else {
+            return ["ok": false, "error": "SpringBoard RemoteCall session is broken or target is not alive"]
         }
         let start = Date()
         var created: RemoteCall?
         var attempts = 0
         while created == nil && attempts < 5 && Date().timeIntervalSince(start) < 70 {
             attempts += 1
+            guard sb.isTargetAlive, !sb.isBroken else {
+                return ["ok": false, "error": "SpringBoard RemoteCall session became unusable", "attempts": attempts]
+            }
             // Make sure the target is already running and settled before touching it.
             if !processExists(process) {
-                if sb.isTargetAlive && !sb.isBroken {
-                    wake_up_daemon(sb, service, framework)
-                }
+                wake_up_daemon(sb, service, framework)
                 var up = false
                 for _ in 0..<50 {
                     if processExists(process) { up = true; break }
@@ -1653,19 +1693,25 @@ extension USBDebugServer {
             print("[usbdebug] rcinit \(process): attempt \(attempts)")
             // One-shot wake ~0.7s into the guard wait: wakes a blocked thread so the
             // guard AST fires, then stops so nothing collides with the mmap setup call.
-            DispatchQueue.global(qos: .utility).asyncAfter(deadline: .now() + 0.7) {
+            let wakeTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+            wakeTimer.schedule(deadline: .now() + 0.7, repeating: .never)
+            wakeTimer.setEventHandler {
                 service.withCString { lara_usdbg_xpc_wake($0) }
                 if let n = notifyName, !n.isEmpty {
                     n.withCString { lara_usdbg_notify_post($0) }
                 }
+                wakeTimer.cancel()
             }
+            wakeTimer.resume()
             let sem = DispatchSemaphore(value: 0)
             mgr.rcinitDaemon(serviceName: service, framework: framework,
                              process: process, migbypass: false) { proc in
                 created = proc
                 sem.signal()
             }
-            if sem.wait(timeout: .now() + 14) == .timedOut {
+            let waitResult = sem.wait(timeout: .now() + 14)
+            wakeTimer.cancel()
+            if waitResult == .timedOut {
                 break
             }
             if created == nil {
@@ -1673,7 +1719,9 @@ extension USBDebugServer {
             }
         }
         guard let proc = created else {
-            return ["ok": false, "error": mgr.rcLastError ?? "init returned nil", "attempts": attempts]
+            return ["ok": false,
+                    "error": RemoteCall.lastInitError() ?? mgr.rcLastError ?? "init returned nil",
+                    "attempts": attempts]
         }
         rcSessionLock.lock()
         if process == "remotemanagementd" {
@@ -1682,7 +1730,9 @@ extension USBDebugServer {
             rcExtraSessions[process] = proc
         }
         rcSessionLock.unlock()
+        rcOpLock.lock()
         let got = rcCallRaw(proc, "getpid", [])
+        rcOpLock.unlock()
         return ["ok": true, "process": process, "pid": Int(proc.pid),
                 "getpid": Int(got), "alive": proc.isTargetAlive, "attempts": attempts]
     }
@@ -1780,15 +1830,152 @@ extension USBDebugServer {
         return usbJSON(["ok": true, "result": usbHex(ret)])
     }
 
-    private func scriptRCDestroy() -> String {
+    private func scriptRCPid(_ process: String) -> String {
+        guard let proc = rcSession(process: process) else {
+            return usbJSON(["ok": true, "pid": NSNull()])
+        }
+        return usbJSON(["ok": true, "pid": Int(proc.pid)])
+    }
+
+    private func scriptRCMemRead(_ process: String, _ ptrStr: String, _ sizeStr: String) -> String {
+        guard let addr = usbParseU64(ptrStr), addr != 0 else { return usbJErr("invalid pointer") }
+        guard let n64 = usbParseU64(sizeStr), n64 > 0, n64 <= 67108864 else {
+            return usbJErr("invalid size (1..67108864 bytes)")
+        }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let n = Int(n64)
+        var data = Data(count: n)
+        let ok = data.withUnsafeMutableBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            return proc.remoteRead(addr, to: base, size: n64)
+        }
+        guard ok else { return usbJErr("remoteRead failed in \(process)") }
+        return usbJSON(["ok": true, "data": data.base64EncodedString()])
+    }
+
+    private func scriptRCMemWrite(_ process: String, _ ptrStr: String, _ b64: String) -> String {
+        guard let addr = usbParseU64(ptrStr), addr != 0 else { return usbJErr("invalid pointer") }
+        guard let data = Data(base64Encoded: b64) else { return usbJErr("invalid base64") }
+        guard data.count <= 67108864 else { return usbJErr("payload exceeds 64 MiB cap") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        if !data.isEmpty {
+            let ok = data.withUnsafeBytes { raw -> Bool in
+                guard let base = raw.baseAddress else { return false }
+                return proc.remote_write(addr, from: base, size: UInt64(data.count))
+            }
+            guard ok else { return usbJErr("remote_write failed in \(process)") }
+        }
+        return usbJSON(["ok": true, "written": data.count])
+    }
+
+    private func scriptRCAlloc(_ process: String, _ sizeStr: String) -> String {
+        guard let size = usbParseU64(sizeStr), size > 0, size <= 67108864 else {
+            return usbJErr("invalid size (1..67108864 bytes)")
+        }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let ptr = rcCallRaw(proc, "malloc", [size])
+        guard ptr != 0 else { return usbJErr("target malloc(\(size)) returned NULL") }
+        return usbJSON(["ok": true, "ptr": usbHex(ptr)])
+    }
+
+    private func scriptRCAllocString(_ process: String, _ str: String) -> String {
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        var bytes = Array(str.utf8)
+        bytes.append(0)
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let ptr = rcCallRaw(proc, "malloc", [UInt64(bytes.count)])
+        guard ptr != 0 else { return usbJErr("target malloc(\(bytes.count)) returned NULL") }
+        let wrote = bytes.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            return proc.remote_write(ptr, from: base, size: UInt64(bytes.count))
+        }
+        guard wrote else {
+            _ = rcCallRaw(proc, "free", [ptr])
+            return usbJErr("failed to write string into target memory")
+        }
+        return usbJSON(["ok": true, "ptr": usbHex(ptr)])
+    }
+
+    private func scriptRCFree(_ process: String, _ ptrStr: String) -> String {
+        guard let ptr = usbParseU64(ptrStr), ptr != 0 else { return usbJErr("invalid pointer") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        _ = rcCallRaw(proc, "free", [ptr])
+        return usbJSON(["ok": true])
+    }
+
+    private func scriptRCDlsym(_ process: String, _ symbol: String) -> String {
+        guard !symbol.isEmpty else { return usbJErr("empty symbol") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        var bytes = Array(symbol.utf8)
+        bytes.append(0)
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let mem = rcCallRaw(proc, "malloc", [UInt64(bytes.count)])
+        guard mem != 0 else { return usbJErr("target malloc failed for symbol string") }
+        let wrote = bytes.withUnsafeBytes { raw -> Bool in
+            guard let base = raw.baseAddress else { return false }
+            return proc.remote_write(mem, from: base, size: UInt64(bytes.count))
+        }
+        guard wrote else {
+            _ = rcCallRaw(proc, "free", [mem])
+            return usbJErr("failed to write symbol string into target memory")
+        }
+        let rtldDefault = UInt64(bitPattern: Int64(-2))
+        let addr = rcCallRaw(proc, "dlsym", [rtldDefault, mem])
+        _ = rcCallRaw(proc, "free", [mem])
+        guard addr != 0 else { return usbJErr("symbol not found in target: \(symbol)") }
+        return usbJSON(["ok": true, "addr": usbHex(addr)])
+    }
+
+    private func scriptRCCallAddr(_ process: String, _ addrStr: String, _ argsJSON: String) -> String {
+        guard let addr = usbParseU64(addrStr), addr != 0 else { return usbJErr("invalid address") }
+        guard let args = usbParseArgs(argsJSON) else { return usbJErr("invalid args array") }
+        guard args.count <= 8 else { return usbJErr("max 8 arguments") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let ret = rcCallPointer(proc, addr, args)
+        return usbJSON(["ok": true, "result": usbHex(ret)])
+    }
+
+    private func destroyDaemonSessionsSerialized() {
         rcSessionLock.lock()
         let d = rcDaemonProc
         rcDaemonProc = nil
         let extras = Array(rcExtraSessions.values)
         rcExtraSessions.removeAll()
         rcSessionLock.unlock()
+        rcOpLock.lock()
         d?.destroy()
         for p in extras { p.destroy() }
+        rcOpLock.unlock()
+    }
+
+    private func scriptRCDestroy() -> String {
+        destroyDaemonSessionsSerialized()
         laramgr.shared.rcdestroy()
         return usbJSON(["ok": true])
     }
@@ -1921,6 +2108,33 @@ extension USBDebugServer {
                     for (var i = 0; i < a.length; i++) hx.push(__hexArg(a[i]));
                     return __unwrap(__rcCall(process, symbol, JSON.stringify(hx))).result;
                 },
+                pid: function(process) {
+                    var r = __unwrap(__rcPid(process));
+                    return (r.pid === null || r.pid === undefined) ? null : r.pid;
+                },
+                memReadBase64: function(process, ptr, size) {
+                    return __unwrap(__rcMemRead(process, String(ptr), String(size))).data;
+                },
+                memWriteBase64: function(process, ptr, b64) {
+                    return __unwrap(__rcMemWrite(process, String(ptr), b64));
+                },
+                alloc: function(process, size) {
+                    return __unwrap(__rcAlloc(process, String(size))).ptr;
+                },
+                allocString: function(process, str) {
+                    return __unwrap(__rcAllocString(process, String(str))).ptr;
+                },
+                free: function(process, ptr) {
+                    return __unwrap(__rcFree(process, String(ptr)));
+                },
+                dlsym: function(process, symbol) {
+                    return __unwrap(__rcDlsym(process, String(symbol))).addr;
+                },
+                callAddr: function(process, addr, args) {
+                    var hx = []; var a = args || [];
+                    for (var i = 0; i < a.length; i++) hx.push(__hexArg(a[i]));
+                    return __unwrap(__rcCallAddr(process, String(addr), JSON.stringify(hx))).result;
+                },
                 destroy: function() { return __unwrap(__rcDestroy()); }
             },
             kread64: function(a) { return __unwrap(__kread64(String(a))).value; },
@@ -1952,10 +2166,13 @@ extension USBDebugServer {
         """#
     }
 
-    private func runScript(_ code: String) -> Response {
+    private func runScript(_ code: String, timeout: Double = 120) -> Response {
+        scriptLock.lock()
+        defer { scriptLock.unlock() }
         guard let ctx = JSContext() else {
             return .json(500, "Error", ["ok": false, "error": "failed to create JSContext"])
         }
+        lara_usdbg_js_set_timeout(Unmanaged.passUnretained(ctx).toOpaque(), timeout)
         let readB64: @convention(block) (String) -> String = { [weak self] p in self?.scriptReadB64(p) ?? usbJErr("gone") }
         let readText: @convention(block) (String) -> String = { [weak self] p in self?.scriptReadText(p) ?? usbJErr("gone") }
         let writeB64: @convention(block) (String, String) -> String = { [weak self] p, b in self?.scriptWriteB64(p, b) ?? usbJErr("gone") }
@@ -1992,6 +2209,14 @@ extension USBDebugServer {
         let rcDelete: @convention(block) (String, String) -> String = { [weak self] p, path in self?.scriptRCFsOp(p, path, "unlink") ?? usbJErr("gone") }
         let rcMkdir: @convention(block) (String, String) -> String = { [weak self] p, path in self?.scriptRCFsOp(p, path, "mkdir") ?? usbJErr("gone") }
         let rcCall: @convention(block) (String, String, String) -> String = { [weak self] p, sym, a in self?.scriptRCCall(p, sym, a) ?? usbJErr("gone") }
+        let rcPid: @convention(block) (String) -> String = { [weak self] p in self?.scriptRCPid(p) ?? usbJErr("gone") }
+        let rcMemRead: @convention(block) (String, String, String) -> String = { [weak self] p, ptr, sz in self?.scriptRCMemRead(p, ptr, sz) ?? usbJErr("gone") }
+        let rcMemWrite: @convention(block) (String, String, String) -> String = { [weak self] p, ptr, b in self?.scriptRCMemWrite(p, ptr, b) ?? usbJErr("gone") }
+        let rcAlloc: @convention(block) (String, String) -> String = { [weak self] p, sz in self?.scriptRCAlloc(p, sz) ?? usbJErr("gone") }
+        let rcAllocString: @convention(block) (String, String) -> String = { [weak self] p, s in self?.scriptRCAllocString(p, s) ?? usbJErr("gone") }
+        let rcFree: @convention(block) (String, String) -> String = { [weak self] p, ptr in self?.scriptRCFree(p, ptr) ?? usbJErr("gone") }
+        let rcDlsym: @convention(block) (String, String) -> String = { [weak self] p, sym in self?.scriptRCDlsym(p, sym) ?? usbJErr("gone") }
+        let rcCallAddr: @convention(block) (String, String, String) -> String = { [weak self] p, addr, a in self?.scriptRCCallAddr(p, addr, a) ?? usbJErr("gone") }
         let rcDestroy: @convention(block) () -> String = { [weak self] in self?.scriptRCDestroy() ?? usbJErr("gone") }
         let kread64: @convention(block) (String) -> String = { [weak self] a in self?.scriptKRead(a, 64) ?? usbJErr("gone") }
         let kread32: @convention(block) (String) -> String = { [weak self] a in self?.scriptKRead(a, 32) ?? usbJErr("gone") }
@@ -2066,6 +2291,14 @@ extension USBDebugServer {
         installJS("__rcDelete", rcDelete, in: ctx)
         installJS("__rcMkdir", rcMkdir, in: ctx)
         installJS("__rcCall", rcCall, in: ctx)
+        installJS("__rcPid", rcPid, in: ctx)
+        installJS("__rcMemRead", rcMemRead, in: ctx)
+        installJS("__rcMemWrite", rcMemWrite, in: ctx)
+        installJS("__rcAlloc", rcAlloc, in: ctx)
+        installJS("__rcAllocString", rcAllocString, in: ctx)
+        installJS("__rcFree", rcFree, in: ctx)
+        installJS("__rcDlsym", rcDlsym, in: ctx)
+        installJS("__rcCallAddr", rcCallAddr, in: ctx)
         installJS("__rcDestroy", rcDestroy, in: ctx)
         installJS("__kread64", kread64, in: ctx)
         installJS("__kread32", kread32, in: ctx)

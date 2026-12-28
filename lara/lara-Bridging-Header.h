@@ -40,6 +40,7 @@ bool ch_remote_session_is_broken(void);
 
 void lara_usdbg_xpc_wake(const char *service);
 void lara_usdbg_notify_post(const char *name);
+void lara_usdbg_js_set_timeout(void *ctxObj, double seconds);
 
 long findcachedataoff(const char *mgkey);
 void LaraClearIconCache(void);
