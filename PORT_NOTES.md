@@ -1883,3 +1883,29 @@ and legacy `terminus_backend` adapter are removed. Missing/invalid
 - Kept full `tr_fini`/`tr_init` background resume (fast socket-resource
   resume remains reverted due to earlier panic).
 - 24A435 regression: lifetest/selftest/RemoteCall/NSBar/deinit PASS.
+
+---
+
+# v2.0.2-terminus — Cyanide beta-5 adapted port (2.0.2 build 50)
+
+- Replaced the simplified Terminus runtime with an adapted Cyanide-terminus
+  `fixes/beta-5` (a83446a; beta-5-preview a150598) / upstream Terminus core,
+  renamed/integrated into `lara/kexploit/terminus_runtime/` (`terminus_core*`,
+  `trw_` C API via `terminus_api.m`).
+- Signed `terminus_port` is the only data layer: `terminus_profile_bridge.*`
+  builds `KRWKernelLayout`; `terminus_target.m` reads template plan/geometry/
+  flags from the profile; no kernelcache download/fetch; no machine tables.
+- Ported beta-5 42-bit MTE tag preservation, aperture socket carrier,
+  profile-derived socket object offsets, bulk pre-prime pointer restore +
+  H18 freeze pointer repair, S9 carrier store proof, live RemoteCall layout
+  resolver and profile-derived RemoteCall offsets.
+- Canonical address validation selects the signed profile VA band by va_bits;
+  rejects legacy 39-bit band on 42-bit (fixes iPhone19,7 copy_validate panic).
+- MTE tag heuristic no longer disables tags on signed preserve_tag profiles.
+- `libkrw.m` skips bulk overlay on active socket carrier; exact writes route
+  through `tr_write64_exact`.
+- Provenance/license: NOTICE_Terminus.txt, PROVENANCE_Cyanide_beta5.md,
+  CreditsView updated.
+- 24A435 test: socket carrier, selftest, RemoteCall, NSBar, clean deinit PASS;
+  fresh slide leak PASS. Residual: H13/24A446 pre-init benign KASLR helper
+  remains direct-load (beta-5 clone transport ported for Terminus runtime).
