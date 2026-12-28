@@ -1635,6 +1635,14 @@ Instead:
    icon views. `-[SBFolderView setIconVisibilityHandling:2]` keeps them all;
    the old `iconVisibilityHandling → 0` hook does the opposite there and is
    removed by Apply. Remove restores the previous value.
+8. **Page turn speed.** `_setPagingSpringPull:` / `_setPagingFriction:` on the
+   icon scroll view, scaled so the settle after a release runs `n` times as
+   fast with the same shape. The previous values are kept in the state and put
+   back by Remove. A drag has no clock, so it is not affected.
+
+`CylinderRunner` is the one-tap path: exploit if needed (on arm64e.x1 once the
+phone has been on for three minutes, so SpringBoard has settled), renew Terminus
+access older than 20 minutes (it stops at 30), connect if needed, apply.
 
 State lives on the scroll view (associated object `cylinderLiveState`), so
 Remove and re-Apply need only a RemoteCall session, not the lara launch that

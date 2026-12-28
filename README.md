@@ -276,8 +276,10 @@ Third-party components retain their licenses under
   native h18 template for subtype 10/11 and the RemoteCall selection fix. On iOS 27.2.1
   (24B91034) the exploit and SpringBoard RemoteCall now work with the Terminus bulk runtime,
   which is the default on arm64e.x1 (`-terminusoff` turns it off). Known problems: RemoteCall
-  init can panic, seen mostly within two minutes of a restart, so wait a few minutes and
-  restart before every new run; kernel reads stop 30 minutes after the exploit; tweaks that
+  init has panicked within two minutes of a restart, so it now waits until the phone has been
+  on for three and keeps its search of SpringBoard's memory map short (not yet confirmed on a
+  device). Restart before every new exploit run. Kernel access lasts 30 minutes; Cylinder's
+  Reapply renews it, also not yet confirmed. Tweaks that
   replace SpringBoard methods (including Cylinder's visibility hook) are expected to crash it,
   because the RemoteCall worker cannot sign code pointers there.
 - **h13/subtype 4 status.** iPhone13,2/24A446 is confirmed working on v1.0.20+. Native h13
