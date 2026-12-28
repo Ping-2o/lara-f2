@@ -247,11 +247,16 @@ Third-party components retain their licenses under
   same session resumes on foreground. `RemoteCall` also restores the target task state even
   if `procbypid` transiently fails. Retest on affected devices is still required; if a
   session still wedges, reboot before starting a new session.
-- **Cylinder live animation.** The Cylinder-Reborn port ships the embedded Lua 5.5.1 runtime,
-  all 62 bundled effects, catalog/prefs/formulas/script viewer and in-app Lua preview. Live
-  SpringBoard per-frame Lua animation is not applied via current RemoteCall-only primitives;
-  the SpringBoard screen probes hook points and installs only the supporting visibility hook,
-  with no fake success.
+- **Cylinder live animation (experimental).** The Cylinder-Reborn port ships the embedded Lua
+  5.5.1 runtime, all 62 bundled effects, catalog/prefs/formulas/script viewer and in-app Lua
+  preview. **Cylinder → SpringBoard Apply & Hooks → Apply to Home Screen** now animates the
+  real home screen: lara runs the selected effects against the live icon layout, bakes them
+  into Core Animation keyframes and installs them in SpringBoard, where the page scroll
+  drives them (see "Cylinder Live" in `PORT_NOTES.md`). Checked in the iOS 27.2 simulator and
+  on an iPhone Duo with iOS 27.2.1; other devices need testing. Apply again after moving
+  icons, changing pages, rotating, a respring or a restart. Effects that depend on swipe speed or keep
+  state between frames play back as recorded for a steady swipe; folders, Dock, Today View
+  and App Library are not animated.
 - **Slide pin / ANE carrier failures (issues #35, #56, #60, #66, #75, #76, #87, #91).**
   v1.0.29 ships native per-subtype F2 carrier templates for subtype 5 (h14), 6 (h15, fixed
   symbol grouping), 7 (h16), 9 (h17) and 10/11 (h18) with per-family fallback and always-on
@@ -268,8 +273,13 @@ Third-party components retain their licenses under
   init/getpid, teardown); A14/A15/M2 retests pending.
 - **iPhone Duo / iPhone19,4 (issue #38).** The attached #38 log is from a Terminus-demo
   build (`[terminus]` backend + Duo exact-build error string), not lara-f2. lara now has a
-  native h18 template for subtype 10/11 and the RemoteCall selection fix; retest with a
-  lara-f2 build/log.
+  native h18 template for subtype 10/11 and the RemoteCall selection fix. On iOS 27.2.1
+  (24B91034) the exploit and SpringBoard RemoteCall now work with the Terminus bulk runtime,
+  which is the default on arm64e.x1 (`-terminusoff` turns it off). Known problems: RemoteCall
+  init can panic, seen mostly within two minutes of a restart, so wait a few minutes and
+  restart before every new run; kernel reads stop 30 minutes after the exploit; tweaks that
+  replace SpringBoard methods (including Cylinder's visibility hook) are expected to crash it,
+  because the RemoteCall worker cannot sign code pointers there.
 - **h13/subtype 4 status.** iPhone13,2/24A446 is confirmed working on v1.0.20+. Native h13
   templates remain selected for subtype 4 with fallback; 24A5355q/other A14 builds need
   retest with the new clone diagnostics.

@@ -1584,7 +1584,70 @@ group; no `project.pbxproj` or bridging-header edit needed):
   `CylinderBundledScripts.json`, `LICENSE_Cylinder_MIT.txt`,
   `LICENSE_Lua_MIT.txt`.
 
-## Limitation: live SpringBoard page-swipe animation is NOT applied
+## Cylinder Live: page-swipe animation without code injection
+
+Files: `lara/classes/cylinder/CLLiveBake.{h,m}` (runs in lara),
+`CLLiveBridge.{h,m}` (RemoteCall side), UI in `CylinderSpringBoardView.swift`
+("Live Home Screen" section). Checked with every bundled effect against the iOS
+27.2 simulator's SpringBoard (iPhone and iPhone Duo, both postures) by loading
+the same sources into SpringBoard with the RemoteCall API replaced by in-process
+stand-ins, and applied to both home screens of an iPhone Duo (iPhone19,4, iOS
+27.2.1, 24B91034). No other device has been tried.
+
+Lua cannot run inside SpringBoard, so nothing is computed there per frame.
+Instead:
+
+1. **Snapshot.** Every home screen is found through its `SBHomeScreenWindow`
+   (`SBRootFolderController` → folder view → `SBIconScrollView`; an iPhone Duo
+   has one per display, and `SBIconController` only knows the outer one). Page
+   and icon geometry is read with array key paths (`sublayers.position`, …) in a
+   handful of calls. The page step comes from `-_scrollOffsetForPageAtIndex:`;
+   where two pages show side by side it is half the scroll view's width.
+2. **Bake.** Each effect is run in lara for 81 offsets per page
+   (`cl_engine_set_layout` / `cl_engine_run_layout_frame`) and the results
+   become `CAKeyframeAnimation`s (`transform`, `opacity`, additive `position`)
+   in one `CAAnimationGroup` per page and per icon. The table
+   `{binding key: group}` is archived, compressed and handed to SpringBoard as a
+   file, or through remote memory if SpringBoard cannot read the file.
+3. **Scrub.** Groups have `beginTime = 4 + page slot − visible slots` and never
+   finish. While the scroll view is between pages, every page layer gets
+   `speed = 0` and `timeOffset = 4 + contentOffset.x / pageStep`, so layer time
+   is scroll position; at rest it is `speed = 1`, `timeOffset = 0` and the
+   animations are out of range. On a two-page screen a page holds its resting
+   pose while it crosses from one slot to the other.
+4. **Tick.** The per-scroll work is an `NSArray` of `NSInvocation`s run with
+   `makeObjectsPerformSelector:@selector(invoke)`; values move between them
+   through 8-byte slots (`getReturnValue:` / `setArgument:atIndex:`). Arithmetic
+   and lookups are `NSExpression`s (key paths, `SUBQUERY`, object-returning
+   `FUNCTION` only: SpringBoard's predicate policy traps on others).
+5. **Trigger.** A `UIUpdateLink` action in `beforeCATransactionCommit`, with
+   the tick invocation as target and `invoke` as selector, so pages follow the
+   scroll view in the same frame (`CADisplayLink` before iOS 18, one frame
+   behind). `NSNotificationCenter` switches it on when scrolling begins, and
+   runs the tick once more and switches it off when scrolling ends; a drag also
+   re-asserts visibility. No class is made or changed: on arm64e a method
+   added from the RemoteCall worker is stored unsigned, and an `NSInvocation`'s
+   checksum covers its class, so both crash SpringBoard on first use.
+6. **Binding.** Icon layers are matched to their animation by a number built
+   from their quantised position and page; layers SpringBoard creates later are
+   bound on the next tick.
+7. **Visibility.** On iOS 27.2 off-screen pages keep only an edge column of
+   icon views. `-[SBFolderView setIconVisibilityHandling:2]` keeps them all;
+   the old `iconVisibilityHandling → 0` hook does the opposite there and is
+   removed by Apply. Remove restores the previous value.
+
+State lives on the scroll view (associated object `cylinderLiveState`), so
+Remove and re-Apply need only a RemoteCall session, not the lara launch that
+installed it. A respring or a restart clears everything.
+
+Limits: the bake is tied to the layout at Apply time (re-apply after moving
+icons, changing pages or rotating; a size change switches the effect off rather
+than misplacing it); effects that read swipe velocity or keep state between
+frames replay a steady swipe; folders, Dock, Today View and App Library are not
+animated; the legacy per-frame hook list below is still what a real
+in-SpringBoard Lua runtime would need.
+
+## Hook points of the original tweak
 
 Cylinder's tweak hooks SpringBoard (`SBFolderView`/`SBIconListView`/`SBIconView`/
 `SBFluidSwitcherViewController`) and runs Lua inside SpringBoard on every page
@@ -1593,10 +1656,10 @@ functions, read/write remote memory, substitute an IMP with another existing
 IMP) plus VFS/sbx file writes. There is **no persistent code-injection or
 dylib-loading primitive into SpringBoard**, and the embedded Lua runtime lives
 in lara's process, not SpringBoard's. Substituting IMPs with existing functions
-cannot express the per-frame scroll callback. The SpringBoard screen therefore
-does not pretend to apply animation; it probes the hook points and installs
-only the one supporting hook expressible today (`iconVisibilityHandling` ->
-`SBIconVisibilityHandlingNone`), clearly labelled as supporting-only.
+cannot express the per-frame Lua callback, which is why Cylinder Live (above)
+precomputes the animation instead. The SpringBoard screen still probes the hook
+points and offers the one supporting hook (`iconVisibilityHandling` ->
+`SBIconVisibilityHandlingNone`), labelled as supporting-only.
 
 Exact hook points an in-SpringBoard runtime needs (all probed in-app):
 
