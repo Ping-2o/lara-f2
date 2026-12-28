@@ -102,7 +102,7 @@ struct lara: App {
                 _ = CyanideHomeURLHandler.handle(url)
             }
             .onAppear {
-                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit")
+                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit") || CommandLine.arguments.contains("-clear-diagreports")
                 gAutorunMode = isAutorun
                 if isAutorun {
                     let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
@@ -179,6 +179,21 @@ struct lara: App {
                                              success ? 1 : 0, ds_is_ready() ? 1 : 0,
                                              ds_get_kernel_base(), ds_get_kernel_slide(),
                                              ds_get_our_proc(), ds_get_our_task()))
+                                if CommandLine.arguments.contains("-clear-diagreports") {
+                                    if success {
+                                        let sx = sbx_escape(ds_get_our_proc())
+                                        print("[diag] sbx_escape=\(sx)")
+                                        var removed: UInt64 = 0
+                                        var failed: UInt64 = 0
+                                        let ok = diagnostic_reports_clear(&removed, &failed)
+                                        print("[diag] clear=\(ok ? 1 : 0) removed=\(removed) failed=\(failed)")
+                                    } else {
+                                        print("[diag] exploit failed")
+                                    }
+                                    fflush(stdout)
+                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit(success ? 0 : 1) }
+                                    return
+                                }
                                 if CommandLine.arguments.contains("-holdrc") {
                                     if !success {
                                         print("[holdrc] exploit failed")
