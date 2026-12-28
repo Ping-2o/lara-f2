@@ -32,6 +32,10 @@ final class USBDebugServer: ObservableObject {
     private var pendingConfirms: [String: PendingConfirm] = [:]
     // vnodebychdir() calls chdir() (process-global); serialize kernel stat lookups.
     private let kernelStatLock = NSLock()
+    // RemoteCall daemon session (SpringBoard session lives in laramgr.sbProc).
+    private let rcSessionLock = NSLock()
+    private let rcOpLock = NSLock()
+    private var rcDaemonProc: RemoteCall?
 
     struct PendingConfirm {
         let token: String
@@ -304,6 +308,7 @@ final class USBDebugServer: ObservableObject {
                 "dangerMode": true,
                 "mutationsAllowed": USBDebugServer.mutationsAllowed(),
                 "twoStepConfirmation": true,
+                "rcDaemonAlive": rcSession(process: "remotemanagementd") != nil,
             ])
 
         case ("GET", "/danger"):
@@ -327,6 +332,12 @@ final class USBDebugServer: ObservableObject {
                      "warning": "Kernel namecache directory listing; does not open files, so EPERM-denied entries are listed by name/type only."],
                     ["method": "GET", "path": "/stat", "danger": "READ-ONLY",
                      "warning": "Stat + kernel APFS uid/gid/mode via namecache vnode; does not open the file, so EPERM-denied files can still be identified."],
+                    ["method": "POST", "path": "/rc/file", "danger": "CRITICAL",
+                     "warning": "RemoteCall read/write executed inside the target process (remotemanagementd/SpringBoard sessions only); PUT is two-step with backup + hash verify. Reads are intrusive (synthetic thread parked in target)."],
+                    ["method": "POST", "path": "/rc/delete|/rc/mkdir", "danger": "CRITICAL",
+                     "warning": "RemoteCall unlink/mkdir executed inside the target process; two-step."],
+                    ["method": "POST", "path": "/cmd rcinit_*/rcdestroy/signal_*", "danger": "CRITICAL",
+                     "warning": "RemoteCall session init/teardown hijacks a target thread briefly; signal sends POSIX signal to remotemanagementd. All two-step."],
                 ],
             ])
 
@@ -350,9 +361,80 @@ final class USBDebugServer: ObservableObject {
             }
             return handleStat(target, headers: readHeaders)
 
+        case ("GET", "/diag"):
+            return diagResponse()
+
+        case ("GET", "/tree"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            let depth = min(max(Int(query["depth"] ?? "2") ?? 2, 0), 4)
+            let maxEntries = min(max(Int(query["max"] ?? "1000") ?? 1000, 1), 10000)
+            return handleTree(target, depth: depth, max: maxEntries, headers: readHeaders)
+
+        case ("GET", "/backups"):
+            return backupsResponse()
+
+        case ("GET", "/rc/file"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            let procName = query["process"] ?? "remotemanagementd"
+            guard procName == "remotemanagementd" || procName == "SpringBoard" else {
+                return .text(400, "Bad Request", "process must be remotemanagementd or SpringBoard")
+            }
+            let maxBytes = min(max(Int(query["max"] ?? "16777216") ?? 16777216, 1), 67108864)
+            var headers = readHeaders
+            headers["X-Lara-Danger"] = "CRITICAL: intrusive RemoteCall read executed inside \(procName); a synthetic thread is parked in the target for the session"
+            return handleRCRead(procName, target, maxBytes: maxBytes, headers: headers)
+
+        case ("PUT", "/rc/file"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            let procName = query["process"] ?? "remotemanagementd"
+            guard procName == "remotemanagementd" || procName == "SpringBoard" else {
+                return .text(400, "Bad Request", "process must be remotemanagementd or SpringBoard")
+            }
+            guard req.body.count <= 67108864 else {
+                return .text(413, "Payload Too Large", "RC write capped at 64 MiB")
+            }
+            return handleRCWrite(procName, target, req.body)
+
+        case ("POST", "/rc/delete"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            let procName = query["process"] ?? "remotemanagementd"
+            guard procName == "remotemanagementd" || procName == "SpringBoard" else {
+                return .text(400, "Bad Request", "process must be remotemanagementd or SpringBoard")
+            }
+            return handleRCFsOp(procName, target, op: "unlink")
+
+        case ("POST", "/rc/mkdir"):
+            guard let target = query["path"], isValidPath(target) else {
+                return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            let procName = query["process"] ?? "remotemanagementd"
+            guard procName == "remotemanagementd" || procName == "SpringBoard" else {
+                return .text(400, "Bad Request", "process must be remotemanagementd or SpringBoard")
+            }
+            return handleRCFsOp(procName, target, op: "mkdir")
+
         case ("GET", "/file"):
             guard let target = query["path"], isValidPath(target) else {
                 return .text(400, "Bad Request", "Missing or invalid ?path=")
+            }
+            if query["offset"] != nil || query["length"] != nil {
+                let off = Int64(query["offset"] ?? "0") ?? 0
+                let len = Int64(query["length"] ?? "0") ?? 0
+                guard off >= 0, len > 0, len <= 67108864 else {
+                    return .text(400, "Bad Request", "Invalid offset/length (length cap 64 MiB)")
+                }
+                switch readFileRange(target, offset: off, length: len) {
+                case .success(let data): return .bytes(data, headers: readHeaders)
+                case .failure(let err): return .text(err.status, err.reason, err.message)
+                }
             }
             switch readFile(target) {
             case .success(let data): return .bytes(data, headers: readHeaders)
@@ -412,7 +494,7 @@ final class USBDebugServer: ObservableObject {
                   let action = obj["action"] as? String else {
                 return .text(400, "Bad Request", "Expected JSON {\"action\": \"...\"}")
             }
-            let resp = runCommand(action)
+            let resp = runCommand(action, obj: obj)
             return Response(status: resp.status, reason: resp.reason, contentType: resp.contentType,
                             body: resp.body, extraHeaders: resp.extraHeaders)
 
@@ -439,6 +521,10 @@ final class USBDebugServer: ObservableObject {
             switch action {
             case "screentime_disable": detail = "kills ScreenTimeAgent/UsageTrackingAgent, deletes ScreenTimeAgent prefs, and edits launchd disabled.plist (reboot required)"
             case "screentime_enable": detail = "restores ScreenTimeAgent prefs and re-enables daemons in launchd disabled.plist (reboot required)"
+            case "rcinit_springboard": detail = "hijacks a SpringBoard thread to create a RemoteCall synthetic worker session (brief main-thread park; crash falls back to launchd respawn)"
+            case "rcinit_remotemanagementd": detail = "hijacks a remotemanagementd thread to create a RemoteCall session in that daemon (brief park; crash falls back to launchd respawn)"
+            case "rcdestroy": detail = "tears down RemoteCall sessions and restores target thread state"
+            case "signal_remotemanagementd": detail = "sends a POSIX signal to remotemanagementd (STOP freezes the daemon incl. its RC synthetic thread; KILL forces launchd respawn)"
             case "respring": detail = "restarts SpringBoard; unsaved UI state is lost"
             case "run": detail = "runs the kernel exploit (can panic on unsupported builds)"
             case "vfsinit": detail = "patches kernel vm_map protections in-process"
@@ -446,6 +532,18 @@ final class USBDebugServer: ObservableObject {
             default: detail = "changes live device state"
             }
             return ("CRITICAL", "DANGER: command '\(action)' will \(detail). Only run on a device you own; check /status first.")
+        case ("PUT", "/rc/file"):
+            let target = query["path"] ?? "(unknown)"
+            let procName = query["process"] ?? "remotemanagementd"
+            return ("CRITICAL", "DANGER: RemoteCall write of \(req.body.count) bytes to \(target) executed inside \(procName). The original is read back and backed up to Documents/USBDebugBackups/ first, and the result is read back and hash-verified. Writing a live SQLite/WAL database this way can corrupt it — read it via /rc/file first and prefer Settings-UI flips for configuration.")
+        case ("POST", "/rc/delete"):
+            let target = query["path"] ?? "(unknown)"
+            let procName = query["process"] ?? "remotemanagementd"
+            return ("CRITICAL", "DANGER: RemoteCall unlink of \(target) executed inside \(procName). Irreversible in-place deletion in the target's context.")
+        case ("POST", "/rc/mkdir"):
+            let target = query["path"] ?? "(unknown)"
+            let procName = query["process"] ?? "remotemanagementd"
+            return ("CRITICAL", "DANGER: RemoteCall mkdir of \(target) (0755) executed inside \(procName).")
         default:
             return nil
         }
@@ -828,9 +926,414 @@ final class USBDebugServer: ObservableObject {
         return .json(200, "OK", info, headers: headers)
     }
 
+    // MARK: - Range reads, diag, backups, tree
+
+    private func readFileRange(_ path: String, offset: Int64, length: Int64) -> Result<Data, FSError> {
+        if appWritable(path) {
+            do {
+                let d = try Data(contentsOf: URL(fileURLWithPath: path))
+                if offset >= Int64(d.count) { return .success(Data()) }
+                let end = min(Int64(d.count), offset + length)
+                return .success(d.subdata(in: Int(offset)..<Int(end)))
+            } catch {
+                return .failure(.init(status: 404, reason: "Not Found", message: "\(error)"))
+            }
+        }
+        guard vfs_isready() || laramgr.shared.sbxready else {
+            return .failure(.init(status: 503, reason: "Service Unavailable",
+                                  message: "VFS/SBX not ready. Run Exploit, then Initialize System first."))
+        }
+        if vfs_isready() {
+            var result = Data()
+            var remaining = length
+            var cur = offset
+            while remaining > 0 {
+                let want = Int(min(Int64(65536), remaining))
+                var buf = [UInt8](repeating: 0, count: want)
+                let n = vfs_read(path, &buf, want, off_t(cur))
+                if n < 0 { break }
+                if n == 0 { return .success(result) }
+                result.append(buf, count: Int(n))
+                cur += n
+                remaining -= n
+                if n < Int64(want) { return .success(result) }
+            }
+            if !result.isEmpty { return .success(result) }
+        }
+        do {
+            let d = try Data(contentsOf: URL(fileURLWithPath: path))
+            if offset >= Int64(d.count) { return .success(Data()) }
+            let end = min(Int64(d.count), offset + length)
+            return .success(d.subdata(in: Int(offset)..<Int(end)))
+        } catch {
+            return .failure(.init(status: 403, reason: "Forbidden",
+                                  message: "Cannot read \(path): \(error) (SBX escape may be needed)"))
+        }
+    }
+
+    private func diagResponse() -> Response {
+        let mgr = laramgr.shared
+        var u = utsname()
+        uname(&u)
+        let machine = withUnsafePointer(to: u.machine) { p in
+            p.withMemoryRebound(to: CChar.self, capacity: 256) { String(cString: $0) }
+        }
+        let info = Bundle.main.infoDictionary
+        rcSessionLock.lock()
+        let daemonProc = rcDaemonProc
+        rcSessionLock.unlock()
+        let daemonName = daemonProc?.processName ?? ""
+        return .json(200, "OK", [
+            "version": (info?["CFBundleShortVersionString"] as? String) ?? "?",
+            "build": (info?["CFBundleVersion"] as? String) ?? "?",
+            "os": ProcessInfo.processInfo.operatingSystemVersionString,
+            "machine": machine,
+            "uptimeSeconds": Int(ProcessInfo.processInfo.systemUptime),
+            "dsready": mgr.dsready,
+            "vfsready": mgr.vfsready,
+            "sbxready": mgr.sbxready,
+            "rcready": mgr.rcready,
+            "vfsIsready": vfs_isready(),
+            "rcDaemonProcess": daemonName.isEmpty ? NSNull() : daemonName,
+            "rcDaemonAlive": daemonProc?.isTargetAlive ?? false,
+            "mutationsAllowed": USBDebugServer.mutationsAllowed(),
+            "lan": USBDebugServer.allowLAN(),
+            "port": Int(USBDebugServer.configuredPort()),
+        ])
+    }
+
+    private func backupsResponse() -> Response {
+        let dir = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
+            .appendingPathComponent("USBDebugBackups", isDirectory: true)
+        guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir.path) else {
+            return .json(200, "OK", ["count": 0, "backups": [Any]()])
+        }
+        var arr: [[String: Any]] = []
+        for name in names.sorted() {
+            let p = dir.appendingPathComponent(name).path
+            var sz: Int64 = -1
+            if let attrs = try? FileManager.default.attributesOfItem(atPath: p),
+               let n = attrs[.size] as? NSNumber {
+                sz = n.int64Value
+            }
+            arr.append(["name": name, "size": Int(sz)])
+        }
+        return .json(200, "OK", ["count": arr.count, "backups": arr])
+    }
+
+    private func handleTree(_ target: String, depth: Int, max: Int,
+                            headers: [String: String]) -> Response {
+        var entries: [[String: Any]] = []
+        var truncated = false
+        func walk(dir: String, remaining: Int) {
+            if entries.count >= max { truncated = true; return }
+            guard let names = try? FileManager.default.contentsOfDirectory(atPath: dir) else { return }
+            for name in names.sorted() {
+                if entries.count >= max { truncated = true; return }
+                let full = dir == "/" ? "/" + name : dir + "/" + name
+                var isDir = ObjCBool(false)
+                let exists = FileManager.default.fileExists(atPath: full, isDirectory: &isDir)
+                entries.append(["path": full, "isDir": exists && isDir.boolValue])
+                if exists && isDir.boolValue && remaining > 0 {
+                    walk(dir: full, remaining: remaining - 1)
+                }
+            }
+        }
+        if (try? FileManager.default.contentsOfDirectory(atPath: target)) == nil {
+            return .text(404, "Not Found",
+                         "SBX contentsOfDirectory failed for \(target) (sandbox-denied dirs cannot be tree-walked; try /listdir, which falls back to kernel enumeration)")
+        }
+        walk(dir: target, remaining: depth)
+        return .json(200, "OK", [
+            "path": target,
+            "depth": depth,
+            "count": entries.count,
+            "truncated": truncated,
+            "entries": entries,
+        ], headers: headers)
+    }
+
+    // MARK: - RemoteCall sessions and in-target file I/O
+
+    private func rcSession(process: String) -> RemoteCall? {
+        if process == "SpringBoard" {
+            guard let p = laramgr.shared.sbProc, p.isTargetAlive, !p.isBroken else { return nil }
+            return p
+        }
+        rcSessionLock.lock()
+        defer { rcSessionLock.unlock() }
+        guard let p = rcDaemonProc, p.isTargetAlive, !p.isBroken else { return nil }
+        return p
+    }
+
+    private func rcCallRaw(_ proc: RemoteCall, _ name: String, _ args: [UInt64] = []) -> UInt64 {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        let ptr = dlsym(rtldDefault, name)
+        var argsCopy = args
+        return name.withCString { (cName: UnsafePointer<CChar>) -> UInt64 in
+            UInt64(argsCopy.withUnsafeMutableBufferPointer { buffer in
+                proc.doStable(withTimeout: 100,
+                              functionName: UnsafeMutablePointer(mutating: cName),
+                              functionPointer: ptr,
+                              args: buffer.baseAddress,
+                              argCount: UInt(args.count))
+            })
+        }
+    }
+
+    private func rcErrno(_ proc: RemoteCall) -> Int32 {
+        let p = rcCallRaw(proc, "__error", [])
+        guard p != 0 else { return 0 }
+        let v = proc.remoteRead64From(p)
+        return Int32(bitPattern: UInt32(truncatingIfNeeded: v))
+    }
+
+    private func rcReadFile(_ proc: RemoteCall, _ path: String, maxBytes: Int) -> Result<Data, FSError> {
+        let scratch = proc.trojanMem
+        guard scratch != 0 else {
+            return .failure(.init(status: 500, reason: "Error", message: "RemoteCall trojanMem unavailable"))
+        }
+        guard path.withCString({ proc.remote_write(scratch, string: $0) }) else {
+            return .failure(.init(status: 500, reason: "Error", message: "failed to stage path in target"))
+        }
+        let fd = Int64(bitPattern: rcCallRaw(proc, "open", [scratch, 0, 0]))
+        guard fd >= 0 else {
+            return .failure(.init(status: 403, reason: "Forbidden",
+                                  message: "RC open failed for \(path) errno=\(rcErrno(proc)) in \(proc.processName ?? "?")"))
+        }
+        defer { _ = rcCallRaw(proc, "close", [UInt64(bitPattern: fd)]) }
+        let chunk = 65536
+        let buf = rcCallRaw(proc, "mmap", [0, UInt64(chunk), 3, 0x1002, UInt64.max, 0])
+        guard buf != 0 && buf != UInt64.max else {
+            return .failure(.init(status: 500, reason: "Error",
+                                  message: "RC mmap failed errno=\(rcErrno(proc))"))
+        }
+        defer { _ = rcCallRaw(proc, "munmap", [buf, UInt64(chunk)]) }
+
+        var result = Data()
+        while result.count < maxBytes {
+            let want = min(chunk, maxBytes - result.count)
+            let n = Int64(bitPattern: rcCallRaw(proc, "read", [UInt64(bitPattern: fd), buf, UInt64(want)]))
+            if n < 0 {
+                return .failure(.init(status: 500, reason: "Error",
+                                      message: "RC read failed after \(result.count) bytes errno=\(rcErrno(proc))"))
+            }
+            if n == 0 { break }
+            var local = [UInt8](repeating: 0, count: Int(n))
+            let ok = local.withUnsafeMutableBytes { raw -> Bool in
+                guard let base = raw.baseAddress else { return false }
+                return proc.remoteRead(buf, to: base, size: UInt64(n))
+            }
+            guard ok else {
+                return .failure(.init(status: 500, reason: "Error", message: "RC copy-out (remoteRead) failed"))
+            }
+            result.append(local)
+            if n < Int64(want) { break }
+        }
+        return .success(result)
+    }
+
+    private func rcWriteFile(_ proc: RemoteCall, _ path: String, _ data: Data) -> Result<Void, FSError> {
+        let scratch = proc.trojanMem
+        guard scratch != 0 else {
+            return .failure(.init(status: 500, reason: "Error", message: "RemoteCall trojanMem unavailable"))
+        }
+        guard path.withCString({ proc.remote_write(scratch, string: $0) }) else {
+            return .failure(.init(status: 500, reason: "Error", message: "failed to stage path in target"))
+        }
+        // O_WRONLY|O_CREAT|O_TRUNC = 0x601 on Darwin, mode 0644
+        let fd = Int64(bitPattern: rcCallRaw(proc, "open", [scratch, 0x601, 420]))
+        guard fd >= 0 else {
+            return .failure(.init(status: 403, reason: "Forbidden",
+                                  message: "RC open-for-write failed for \(path) errno=\(rcErrno(proc))"))
+        }
+        defer { _ = rcCallRaw(proc, "close", [UInt64(bitPattern: fd)]) }
+
+        let allocSize = max(data.count, 65536)
+        let buf = rcCallRaw(proc, "mmap", [0, UInt64(allocSize), 3, 0x1002, UInt64.max, 0])
+        guard buf != 0 && buf != UInt64.max else {
+            return .failure(.init(status: 500, reason: "Error",
+                                  message: "RC mmap failed errno=\(rcErrno(proc))"))
+        }
+        defer { _ = rcCallRaw(proc, "munmap", [buf, UInt64(allocSize)]) }
+
+        var stageOK = true
+        data.withUnsafeBytes { raw in
+            guard let base = raw.baseAddress, data.count > 0 else { return }
+            var off = 0
+            while off < data.count {
+                let chunk = min(65536, data.count - off)
+                if !proc.remote_write(buf + UInt64(off), from: base.advanced(by: off), size: UInt64(chunk)) {
+                    stageOK = false
+                    break
+                }
+                off += chunk
+            }
+        }
+        guard stageOK else {
+            return .failure(.init(status: 500, reason: "Error", message: "RC staging write (remote_write) failed"))
+        }
+
+        var written = 0
+        while written < data.count {
+            let chunk = min(65536, data.count - written)
+            let n = Int64(bitPattern: rcCallRaw(proc, "write",
+                                                [UInt64(bitPattern: fd), buf + UInt64(written), UInt64(chunk)]))
+            if n <= 0 {
+                return .failure(.init(status: 500, reason: "Error",
+                                      message: "RC write failed after \(written)/\(data.count) bytes errno=\(rcErrno(proc))"))
+            }
+            written += Int(n)
+        }
+        _ = rcCallRaw(proc, "fsync", [UInt64(bitPattern: fd)])
+        return .success(())
+    }
+
+    private func handleRCRead(_ procName: String, _ target: String, maxBytes: Int,
+                              headers: [String: String]) -> Response {
+        guard let proc = rcSession(process: procName) else {
+            return .text(409, "Conflict",
+                         "No live RemoteCall session for \(procName). Init SpringBoard first (POST /cmd rcinit_springboard), then \(procName == "remotemanagementd" ? "POST /cmd rcinit_remotemanagementd" : "it is the SpringBoard session").")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        switch rcReadFile(proc, target, maxBytes: maxBytes) {
+        case .success(let data): return .bytes(data, headers: headers)
+        case .failure(let err): return .text(err.status, err.reason, err.message, headers: headers)
+        }
+    }
+
+    private func handleRCWrite(_ procName: String, _ target: String, _ data: Data) -> Response {
+        guard let proc = rcSession(process: procName) else {
+            return .text(409, "Conflict", "No live RemoteCall session for \(procName); init it first (POST /cmd, two-step).")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+
+        var backupNote = "no prior file; no backup"
+        switch rcReadFile(proc, target, maxBytes: 67108864) {
+        case .success(let orig):
+            backup(target, original: orig)
+            backupNote = "backed up \(orig.count) bytes"
+        case .failure(let err):
+            if err.message.contains("errno=2") {
+                backupNote = "no prior file (ENOENT); no backup"
+            } else {
+                return .text(err.status, err.reason,
+                             "Backup read failed, refusing to overwrite \(target): \(err.message)")
+            }
+        }
+
+        switch rcWriteFile(proc, target, data) {
+        case .failure(let err):
+            return .text(err.status, err.reason, err.message)
+        case .success:
+            var verified = false
+            if case .success(let back) = rcReadFile(proc, target, maxBytes: max(data.count, 1)),
+               back.count == data.count {
+                let h1 = SHA256.hash(data: back).map { String(format: "%02x", $0) }.joined()
+                let h2 = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                verified = (h1 == h2)
+            }
+            return .text(200, "OK",
+                         "DANGER COMPLETED: RC wrote \(data.count) bytes to \(target) inside \(procName); \(backupNote); verified=\(verified ? 1 : 0)\n")
+        }
+    }
+
+    private func handleRCFsOp(_ procName: String, _ target: String, op: String) -> Response {
+        guard let proc = rcSession(process: procName) else {
+            return .text(409, "Conflict", "No live RemoteCall session for \(procName); init it first (POST /cmd, two-step).")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let scratch = proc.trojanMem
+        guard scratch != 0 else {
+            return .text(500, "Error", "RemoteCall trojanMem unavailable")
+        }
+        guard target.withCString({ proc.remote_write(scratch, string: $0) }) else {
+            return .text(500, "Error", "failed to stage path in target")
+        }
+        let r = Int64(bitPattern: rcCallRaw(proc, op, op == "mkdir" ? [scratch, 493] : [scratch]))
+        guard r == 0 else {
+            return .text(500, "Error", "RC \(op) failed for \(target) errno=\(rcErrno(proc))")
+        }
+        return .text(200, "OK", "DANGER COMPLETED: RC \(op) \(target) inside \(procName)\n")
+    }
+
+    private func rcInitSpringBoard() -> Response {
+        let mgr = laramgr.shared
+        if mgr.rcready {
+            return .json(200, "OK", ["ok": true, "already": true, "rcready": true],
+                         headers: ["X-Lara-Danger": "CRITICAL: RemoteCall session already active"])
+        }
+        let sem = DispatchSemaphore(value: 0)
+        var ok = false
+        mgr.rcinit(process: "SpringBoard", migbypass: false) { success in
+            ok = success
+            sem.signal()
+        }
+        if sem.wait(timeout: .now() + 60) == .timedOut {
+            return .text(504, "Gateway Timeout",
+                         "RC init (SpringBoard) timed out after 60s; check /status and app logs")
+        }
+        return .json(ok ? 200 : 500, ok ? "OK" : "Error",
+                     ["ok": ok, "rcready": mgr.rcready, "error": mgr.rcLastError ?? ""])
+    }
+
+    private func rcInitDaemon() -> Response {
+        let mgr = laramgr.shared
+        guard mgr.sbProc != nil else {
+            return .text(409, "Conflict",
+                         "SpringBoard RemoteCall session required first (POST /cmd rcinit_springboard, two-step)")
+        }
+        rcSessionLock.lock()
+        let existing = rcDaemonProc
+        rcSessionLock.unlock()
+        if let existing, existing.isTargetAlive, !existing.isBroken {
+            let got = rcCallRaw(existing, "getpid", [])
+            return .json(200, "OK", ["ok": true, "already": true, "process": "remotemanagementd",
+                                     "pid": Int(existing.pid), "getpid": Int(got)], headers: ["X-Lara-Danger": "CRITICAL: RemoteCall session already active"])
+        }
+        let sem = DispatchSemaphore(value: 0)
+        var created: RemoteCall?
+        mgr.rcinitDaemon(serviceName: "com.apple.remotemanagementd", framework: nil,
+                         process: "remotemanagementd", migbypass: false) { proc in
+            created = proc
+            sem.signal()
+        }
+        if sem.wait(timeout: .now() + 60) == .timedOut {
+            return .text(504, "Gateway Timeout",
+                         "RC init (remotemanagementd) timed out after 60s; check /status and app logs")
+        }
+        guard let proc = created else {
+            return .json(500, "Error", ["ok": false, "error": mgr.rcLastError ?? "init returned nil"])
+        }
+        rcSessionLock.lock()
+        rcDaemonProc = proc
+        rcSessionLock.unlock()
+        let got = rcCallRaw(proc, "getpid", [])
+        return .json(200, "OK", ["ok": true, "process": "remotemanagementd",
+                                 "pid": Int(proc.pid), "getpid": Int(got), "alive": proc.isTargetAlive])
+    }
+
+    private func rcSignalDaemon(_ sig: Int32) -> Response {
+        guard sig == SIGKILL || sig == SIGTERM || sig == SIGSTOP || sig == SIGCONT else {
+            return .text(400, "Bad Request", "signal must be SIGKILL(9), SIGTERM(15), SIGSTOP(17) or SIGCONT(19)")
+        }
+        let pid = "remotemanagementd".withCString { proc_find_by_name($0) }
+        guard pid != 0 else {
+            return .text(404, "Not Found", "remotemanagementd not found")
+        }
+        let r = kill(Int32(pid), sig)
+        if r == 0 {
+            return .json(200, "OK", ["ok": true, "pid": Int(pid), "signal": Int(sig)])
+        }
+        return .json(500, "Error", ["ok": false, "pid": Int(pid), "signal": Int(sig), "errno": Int(errno)])
+    }
+
     // MARK: - Allowlisted commands
 
-    private func runCommand(_ action: String) -> Response {
+    private func runCommand(_ action: String, obj: [String: Any]) -> Response {
         let mgr = laramgr.shared
         switch action {
         case "run":
@@ -847,8 +1350,31 @@ final class USBDebugServer: ObservableObject {
             return .json(ok ? 200 : 500, ok ? "OK" : "Error", ["ok": ok, "rebootRequired": true])
         case "respring":
             mgr.respring()
+        case "rcinit_springboard":
+            return rcInitSpringBoard()
+        case "rcinit_remotemanagementd":
+            return rcInitDaemon()
+        case "rcgetpid_remotemanagementd":
+            guard let proc = rcSession(process: "remotemanagementd") else {
+                return .text(409, "Conflict", "No live remotemanagementd RC session; init it first (two-step)")
+            }
+            rcOpLock.lock()
+            let got = rcCallRaw(proc, "getpid", [])
+            rcOpLock.unlock()
+            return .json(200, "OK", ["ok": true, "pid": Int(proc.pid), "getpid": Int(got), "alive": proc.isTargetAlive])
+        case "rcdestroy":
+            rcSessionLock.lock()
+            let d = rcDaemonProc
+            rcDaemonProc = nil
+            rcSessionLock.unlock()
+            d?.destroy()
+            mgr.rcdestroy()
+            return .json(202, "Accepted", ["ok": true, "action": action])
+        case "signal_remotemanagementd":
+            let sig = (obj["signal"] as? NSNumber)?.int32Value ?? 0
+            return rcSignalDaemon(sig)
         default:
-            return .text(400, "Bad Request", "Unknown action \(action). Allowed: run, vfsinit, sbxescape, screentime_disable, screentime_enable, respring")
+            return .text(400, "Bad Request", "Unknown action \(action). Allowed: run, vfsinit, sbxescape, screentime_disable, screentime_enable, respring, rcinit_springboard, rcinit_remotemanagementd, rcgetpid_remotemanagementd, rcdestroy, signal_remotemanagementd")
         }
         return .json(202, "Accepted", ["ok": true, "action": action])
     }

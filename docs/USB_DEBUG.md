@@ -107,6 +107,15 @@ via `iproxy`); "Allow LAN binding" switches to `0.0.0.0` and should be left off.
 | `GET /file?path=<abs>` | raw file bytes (+ `X-Lara-Danger` on sensitive paths) |
 | `PUT /file?path=<abs>` | **CRITICAL, two-step**; overwrite file (size constraint below) |
 | `GET /plist?path=<abs>` | plist as JSON |
+| `GET /diag` | **READ-ONLY**; bundle version, OS, machine, uptime, exploit/VFS/SBX/RC states |
+| `GET /tree?path=<abs>&depth=N&max=N` | **READ-ONLY**; recursive SBX listing |
+| `GET /backups` | **READ-ONLY**; list `Documents/USBDebugBackups/` |
+| `GET /file?path=<abs>&offset=&length=` | raw bytes, optionally ranged (cap 64 MiB) |
+| `GET /rc/file?process=<remotemanagementd\|SpringBoard>&path=<abs>&max=N` | **INTRUSIVE READ**; file read executed inside the target process via its RemoteCall session (bypasses sandbox container denial for owning-process paths, e.g. RMAdminStore); requires prior `rcinit_*` |
+| `PUT /rc/file?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target write (backup read + hash verify); no size limit beyond 64 MiB cap |
+| `POST /rc/delete?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target `unlink` |
+| `POST /rc/mkdir?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target `mkdir` 0755 |
+| `POST /cmd` actions `rcinit_springboard`, `rcinit_remotemanagementd`, `rcgetpid_remotemanagementd`, `rcdestroy`, `signal_remotemanagementd` (`{"signal":9\|15\|17\|19}`) | **CRITICAL, two-step**; RemoteCall session lifecycle (SpringBoard first, then daemon) and POSIX signals to remotemanagementd |
 | `POST /plist?path=<abs>&op=set\|remove&key=<dot.path>&type=bool\|int\|string&value=...` | **CRITICAL, two-step**; targeted plist edit |
 | `POST /cmd` | **CRITICAL, two-step**; JSON `{"action":"run\|vfsinit\|sbxescape\|screentime_disable\|screentime_enable\|respring"}` |
 
