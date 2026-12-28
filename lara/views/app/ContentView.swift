@@ -14,8 +14,10 @@ struct ContentView: View {
     @AppStorage("selectedMethod") private var selectedmethod: method = .hybrid
     @AppStorage("logsdisplaymode") private var selectedlogsdisplaymode: logsdisplaymode = .toolbar
     @AppStorage("loggerNoBS") private var loggernobs: Bool = true
-    
+    @AppStorage("mteNoticeAcknowledged") private var mteNoticeAcknowledged: Bool = false
+
     @State private var showSettings: Bool = false
+    @State private var showMTENotice: Bool = false
     @State private var dlingkcache: Bool = false
     @State private var fetchingProfile: Bool = false
     
@@ -51,10 +53,22 @@ struct ContentView: View {
             .sheet(isPresented: $showSettings) {
                 SettingsView()
             }
+            .alert("MTE Hardware Detected", isPresented: $showMTENotice) {
+                Button("I Understand", role: .cancel) {
+                    mteNoticeAcknowledged = true
+                }
+            } message: {
+                Text("Your device uses an A19 or A19 Pro chip with Memory Tagging Extensions (MTE). The ANE exploit can achieve kernel read/write, but RemoteCall and all tweaks that depend on it are unavailable.\n\nRemoteCall requires additional ANE model loads that corrupt MTE memory tags, causing an unrecoverable kernel panic. This is a hardware limitation that cannot be fixed from software.\n\nAll other features (Font Overwrite, MobileGestalt, Passcode themes, 3-App Bypass, Unblacklist, dirtyZero, and VFS/sbx-based tweaks) work normally.")
+            }
         }
         .onAppear {
             if !mgr.profileReady && !fetchingProfile {
                 fetchSignedProfile()
+            }
+        }
+        .onChange(of: mgr.dsready) { ready in
+            if ready && !mteNoticeAcknowledged && (mgr.mteSafeMode || mgr.mteDegradedMode) {
+                showMTENotice = true
             }
         }
     }
