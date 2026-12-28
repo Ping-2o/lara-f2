@@ -1288,6 +1288,14 @@ final class laramgr: ObservableObject {
     }
     
     #if !DISABLE_REMOTECALL
+    /// Seconds left before connecting to a process is safe. SpringBoard changes
+    /// its memory map constantly while it loads after a restart, and connecting
+    /// during that time has caused panics on arm64e.x1.
+    static var settleTimeLeft: TimeInterval {
+        guard lara_cpu_is_arm64e_x1() else { return 0 }
+        return max(0, 180 - ProcessInfo.processInfo.systemUptime)
+    }
+
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
         guard dsready, !rcready, !lifecycleTeardownInFlight, !rcrunning,
               !sceneTransitioning, !appInBackground else {
@@ -1301,7 +1309,15 @@ final class laramgr: ObservableObject {
         let rcInitStart = CFAbsoluteTimeGetCurrent()
         logmsg("initializing remote call on \(process)...")
         
-        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+        let wait = Self.settleTimeLeft
+        if wait > 0 { logmsg("waiting \(Int(wait.rounded(.up))) s for SpringBoard to settle after the restart") }
+
+        DispatchQueue.global(qos: .userInitiated).asyncAfter(deadline: .now() + wait) { [weak self] in
+            // Leaving lara during the wait ends this attempt.
+            if wait > 0, self?.lifecycleGeneration != generation {
+                DispatchQueue.main.async { completion?(false) }
+                return
+            }
             globallogger.setcrashsafe(true)
             let proc = RemoteCall(process: process, useMigFilterBypass: migbypass)
             globallogger.setcrashsafe(false)
