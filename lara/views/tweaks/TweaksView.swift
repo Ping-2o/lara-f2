@@ -48,14 +48,26 @@ struct TweaksView: View {
 
     @ViewBuilder private var deviceTools: some View {
         Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
-            NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
-                .disabled(!mgr.rcready)
+            HStack {
+                NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
+                if mgr.mteSafeMode || mgr.mteDegradedMode {
+                    Spacer()
+                    Text("N/A (MTE)").font(.caption2).foregroundColor(.red)
+                }
+            }
+            .disabled(!mgr.rcready)
             NavigationLink("Liquid Glass", destination: LiquidGlassView())
                 .disabled(!mgr.vfsready)
             NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))
                 .disabled(!mgr.vfsready)
-            NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
-                .disabled(!mgr.rcready)
+            HStack {
+                NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
+                if mgr.mteSafeMode || mgr.mteDegradedMode {
+                    Spacer()
+                    Text("N/A (MTE)").font(.caption2).foregroundColor(.red)
+                }
+            }
+            .disabled(!mgr.rcready)
         }
 
         Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
