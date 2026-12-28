@@ -152,6 +152,7 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=4712)
     ap.add_argument("--token", default=None, help="auth token (or LARA_USB_TOKEN env var)")
+    ap.add_argument("--timeout", type=int, default=60, help="HTTP timeout seconds (default 60)")
     # Global confirm flags so they can precede or follow the subcommand.
     add_confirm_flags(ap)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -244,12 +245,18 @@ def main():
                    help="for signal_remotemanagementd: 9 KILL, 15 TERM, 17 STOP, 19 CONT")
     add_confirm_flags(p, subparser=True)
 
+    p = sub.add_parser("script", help="run JavaScript INSIDE lara (PREVIEW by default; CRITICAL)")
+    p.add_argument("file", nargs="?", help="local .js file to upload")
+    p.add_argument("--code", help="JS source string")
+    p.add_argument("--path", help="run a .js file already on the device")
+    add_confirm_flags(p, subparser=True)
+
     sub.add_parser("repl", help="interactive command loop")
 
     args = ap.parse_args()
     confirm = args.confirm
     ack = args.ack
-    c = Client(args.host, args.port, args.token)
+    c = Client(args.host, args.port, args.token, timeout=args.timeout)
     if not c.token and args.cmd != "repl":
         print("warning: no token supplied (--token or LARA_USB_TOKEN)", file=sys.stderr)
 
@@ -485,6 +492,23 @@ def main():
             print(c.mutate("POST", "/plist", params={
                 "path": args.path, "op": "remove", "key": args.key,
             }, confirm=confirm, ack=ack).decode(), end="")
+        elif args.cmd == "script":
+            if args.code is not None:
+                code = args.code.encode()
+                params = None
+            elif args.file:
+                with open(args.file, "rb") as f:
+                    code = f.read()
+                params = None
+            elif args.path:
+                code = None
+                params = {"path": args.path}
+            else:
+                raise ValueError("script needs a local .js file, --code, or --path")
+            out = c.mutate("POST", "/script", params=params, data=code,
+                           content_type="text/javascript; charset=utf-8",
+                           confirm=confirm, ack=ack)
+            print_json(out.decode())
         elif args.cmd == "cmd":
             payload = {"action": args.action}
             if args.action == "signal_remotemanagementd":

@@ -14,6 +14,8 @@ import Combine
 import Security
 import CryptoKit
 import UIKit
+import JavaScriptCore
+import CoreFoundation
 import Darwin
 
 final class USBDebugServer: ObservableObject {
@@ -37,6 +39,7 @@ final class USBDebugServer: ObservableObject {
     private let rcSessionLock = NSLock()
     private let rcOpLock = NSLock()
     private var rcDaemonProc: RemoteCall?
+    private var rcExtraSessions: [String: RemoteCall] = [:]
 
     struct PendingConfirm {
         let token: String
@@ -70,11 +73,14 @@ final class USBDebugServer: ObservableObject {
         rcSessionLock.lock()
         let proc = rcDaemonProc
         rcDaemonProc = nil
+        let extras = Array(rcExtraSessions.values)
+        rcExtraSessions.removeAll()
         rcSessionLock.unlock()
-        if let proc {
+        let all = ([proc] + extras).compactMap { $0 }
+        if !all.isEmpty {
             DispatchQueue.global(qos: .utility).async {
-                proc.destroy()
-                print("[usbdebug] destroyed daemon RC session on background/stop")
+                for p in all { p.destroy() }
+                print("[usbdebug] destroyed \(all.count) daemon RC session(s) on background/stop")
             }
         }
     }
@@ -383,6 +389,8 @@ final class USBDebugServer: ObservableObject {
                      "warning": "RemoteCall unlink/mkdir executed inside the target process; two-step."],
                     ["method": "POST", "path": "/cmd rcinit_*/rcdestroy/signal_*", "danger": "CRITICAL",
                      "warning": "RemoteCall session init/teardown hijacks a target thread briefly; signal sends POSIX signal to remotemanagementd. All two-step."],
+                    ["method": "POST", "path": "/script", "danger": "CRITICAL",
+                     "warning": "Arbitrary JavaScript execution in lara with VFS/plist/RemoteCall/kernel/native-call access. Two-step gated; script runs with full lara privileges."],
                 ],
             ])
 
@@ -534,6 +542,26 @@ final class USBDebugServer: ObservableObject {
             case .failure(let err): return .text(err.status, err.reason, err.message)
             }
 
+        case ("POST", "/script"):
+            var source: String? = nil
+            if let scriptPath = query["path"], !scriptPath.isEmpty {
+                guard isValidPath(scriptPath) else {
+                    return .text(400, "Bad Request", "Invalid ?path=")
+                }
+                switch readFile(scriptPath) {
+                case .success(let data):
+                    source = String(data: data, encoding: .utf8)
+                case .failure(let err):
+                    return .text(err.status, err.reason, err.message)
+                }
+            } else {
+                source = String(data: req.body, encoding: .utf8)
+            }
+            guard let code = source, !code.isEmpty else {
+                return .text(400, "Bad Request", "Empty script (supply JS body or ?path=)")
+            }
+            return runScript(code)
+
         case ("POST", "/cmd"):
             guard let obj = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any],
                   let action = obj["action"] as? String else {
@@ -577,6 +605,9 @@ final class USBDebugServer: ObservableObject {
             default: detail = "changes live device state"
             }
             return ("CRITICAL", "DANGER: command '\(action)' will \(detail). Only run on a device you own; check /status first.")
+        case ("POST", "/script"):
+            let bytes = req.body.count
+            return ("CRITICAL", "DANGER: arbitrary JavaScript execution inside lara (\(bytes)-byte script). The script has full process privileges: VFS overwrites, plist mutation, RemoteCall in SpringBoard/daemons, kernel R/W, native symbol calls. It can modify system files and cause a boot loop or panic. Ensure Dangerous Writes is intentional, review the script, and keep backups.")
         case ("PUT", "/rc/file"):
             let target = query["path"] ?? "(unknown)"
             let procName = query["process"] ?? "remotemanagementd"
@@ -1107,7 +1138,8 @@ final class USBDebugServer: ObservableObject {
         }
         rcSessionLock.lock()
         defer { rcSessionLock.unlock() }
-        guard let p = rcDaemonProc, p.isTargetAlive, !p.isBroken else { return nil }
+        let p = (process == "remotemanagementd") ? rcDaemonProc : rcExtraSessions[process]
+        guard let p, p.isTargetAlive, !p.isBroken else { return nil }
         return p
     }
 
@@ -1440,8 +1472,11 @@ final class USBDebugServer: ObservableObject {
             rcSessionLock.lock()
             let d = rcDaemonProc
             rcDaemonProc = nil
+            let extras = Array(rcExtraSessions.values)
+            rcExtraSessions.removeAll()
             rcSessionLock.unlock()
             d?.destroy()
+            for p in extras { p.destroy() }
             mgr.rcdestroy()
             return .json(202, "Accepted", ["ok": true, "action": action])
         case "signal_remotemanagementd":
@@ -1451,5 +1486,626 @@ final class USBDebugServer: ObservableObject {
             return .text(400, "Bad Request", "Unknown action \(action). Allowed: run, vfsinit, sbxescape, screentime_disable, screentime_enable, respring, rcinit_springboard, rcinit_remotemanagementd, rcgetpid_remotemanagementd, rcdestroy, signal_remotemanagementd")
         }
         return .json(202, "Accepted", ["ok": true, "action": action])
+    }
+}
+
+// MARK: - Script runtime (JavaScriptCore FFI over lara's capabilities)
+
+private typealias USBNativeFn8 = @convention(c) (UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64, UInt64) -> UInt64
+
+private func usbJSON(_ obj: Any) -> String {
+    if let d = try? JSONSerialization.data(withJSONObject: obj, options: []),
+       let s = String(data: d, encoding: .utf8) {
+        return s
+    }
+    return "{\"ok\":false,\"error\":\"json encode failed\"}"
+}
+
+private func usbJErr(_ message: String) -> String {
+    return usbJSON(["ok": false, "error": message])
+}
+
+private func usbHex(_ v: UInt64) -> String {
+    return "0x" + String(v, radix: 16)
+}
+
+private func usbParseU64(_ s: String) -> UInt64? {
+    let t = s.trimmingCharacters(in: .whitespacesAndNewlines)
+    if t.lowercased().hasPrefix("0x") {
+        return UInt64(t.dropFirst(2), radix: 16)
+    }
+    return UInt64(t)
+}
+
+private func usbParseArgs(_ json: String) -> [UInt64]? {
+    guard let arr = try? JSONSerialization.jsonObject(with: Data(json.utf8), options: [.fragmentsAllowed]) as? [Any] else {
+        return nil
+    }
+    var out: [UInt64] = []
+    for item in arr {
+        if let s = item as? String {
+            guard let v = usbParseU64(s) else { return nil }
+            out.append(v)
+        } else if let n = item as? NSNumber {
+            out.append(n.uint64Value)
+        } else {
+            return nil
+        }
+    }
+    return out
+}
+
+extension USBDebugServer {
+    private func installJS<T>(_ name: String, _ block: T, in ctx: JSContext) {
+        ctx.setObject(unsafeBitCast(block, to: AnyObject.self), forKeyedSubscript: name as NSString)
+    }
+
+    private func respToJS(_ r: Response) -> String {
+        let body = String(data: r.body, encoding: .utf8) ?? ""
+        if r.status < 400 {
+            if body.hasPrefix("{") || body.hasPrefix("[") { return body }
+            return usbJSON(["ok": true, "message": body])
+        }
+        return usbJErr(body.isEmpty ? "HTTP \(r.status)" : body)
+    }
+
+    private func plistJSONSafe(_ obj: Any) -> Any {
+        if let d = obj as? Data {
+            return ["$data": d.base64EncodedString()]
+        }
+        if let d = obj as? Date {
+            return ["$date": ISO8601DateFormatter().string(from: d)]
+        }
+        if let n = obj as? NSNumber {
+            if CFGetTypeID(n) == CFBooleanGetTypeID() {
+                return n.boolValue
+            }
+            return n
+        }
+        if let s = obj as? String { return s }
+        if let a = obj as? [Any] { return a.map { plistJSONSafe($0) } }
+        if let d = obj as? [String: Any] {
+            var out: [String: Any] = [:]
+            for (k, v) in d { out[k] = plistJSONSafe(v) }
+            return out
+        }
+        return String(describing: obj)
+    }
+
+    private func scriptReadB64(_ path: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        switch readFile(path) {
+        case .success(let d): return usbJSON(["ok": true, "data": d.base64EncodedString()])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptReadText(_ path: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        switch readFile(path) {
+        case .success(let d):
+            guard let s = String(data: d, encoding: .utf8) else { return usbJErr("file is not valid UTF-8; use readFileBase64") }
+            return usbJSON(["ok": true, "data": s])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptWriteB64(_ path: String, _ b64: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        guard let data = Data(base64Encoded: b64) else { return usbJErr("invalid base64") }
+        switch writeFile(path, data) {
+        case .success: return usbJSON(["ok": true, "message": "wrote \(data.count) bytes to \(path)"])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptWriteText(_ path: String, _ text: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        switch writeFile(path, Data(text.utf8)) {
+        case .success: return usbJSON(["ok": true, "message": "wrote \(text.utf8.count) bytes to \(path)"])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptPlistRead(_ path: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        switch readPlist(path) {
+        case .success(let obj): return usbJSON(["ok": true, "value": plistJSONSafe(obj)])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptPlistSetJSON(_ path: String, _ keyPath: String, _ valueJSON: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        guard !keyPath.isEmpty else { return usbJErr("empty key") }
+        let value: Any?
+        do {
+            let parsed = try JSONSerialization.jsonObject(with: Data(valueJSON.utf8), options: [.fragmentsAllowed])
+            if parsed is NSNull {
+                switch mutatePlist(path, keyPath: keyPath, op: "remove", value: nil) {
+                case .success: return usbJSON(["ok": true, "message": "removed \(keyPath)"])
+                case .failure(let e): return usbJErr(e.message)
+                }
+            }
+            value = parsed
+        } catch {
+            return usbJErr("invalid JSON value: \(error)")
+        }
+        switch mutatePlist(path, keyPath: keyPath, op: "set", value: value) {
+        case .success: return usbJSON(["ok": true, "message": "set \(keyPath)"])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptPlistRemove(_ path: String, _ keyPath: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        guard !keyPath.isEmpty else { return usbJErr("empty key") }
+        switch mutatePlist(path, keyPath: keyPath, op: "remove", value: nil) {
+        case .success: return usbJSON(["ok": true, "message": "removed \(keyPath)"])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptListdir(_ path: String, _ limitStr: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        let raw = Int(limitStr) ?? 1000
+        let limit = min(max(raw, 1), 10000)
+        return respToJS(handleListDir(path, limit: limit, headers: [:]))
+    }
+
+    private func scriptStat(_ path: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        return respToJS(handleStat(path, headers: [:]))
+    }
+
+    private func scriptRCInitSpringboard() -> String {
+        return respToJS(rcInitSpringBoard())
+    }
+
+    private func scriptRCInitDaemon() -> String {
+        return respToJS(rcInitDaemon())
+    }
+
+    private func scriptRCInitProcess(_ process: String, _ serviceIn: String, _ frameworkIn: String) -> String {
+        if process == "SpringBoard" { return scriptRCInitSpringboard() }
+        if process == "remotemanagementd" && serviceIn.isEmpty && frameworkIn.isEmpty {
+            return scriptRCInitDaemon()
+        }
+        let mgr = laramgr.shared
+        if let existing = rcSession(process: process) {
+            let got = rcCallRaw(existing, "getpid", [])
+            return usbJSON(["ok": true, "already": true, "process": process,
+                            "pid": Int(existing.pid), "getpid": Int(got)])
+        }
+        guard mgr.sbProc != nil else {
+            return usbJErr("SpringBoard RemoteCall session required first")
+        }
+        let svc = serviceIn.isEmpty ? "com.apple.\(process)" : serviceIn
+        let fw: String? = frameworkIn.isEmpty ? nil : frameworkIn
+        if let sb = mgr.sbProc, sb.isTargetAlive, !sb.isBroken {
+            wake_up_daemon(sb, svc, fw)
+        }
+        let timer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        timer.schedule(deadline: .now(), repeating: .milliseconds(250))
+        timer.setEventHandler {
+            svc.withCString { lara_usdbg_xpc_wake($0) }
+            if process == "remotemanagementd" {
+                lara_usdbg_notify_post("com.apple.remotemanagement.accountsChanged")
+            }
+        }
+        timer.resume()
+        defer { timer.cancel() }
+        let start = Date()
+        var created: RemoteCall?
+        var attempts = 0
+        while created == nil && attempts < 4 && Date().timeIntervalSince(start) < 48 {
+            attempts += 1
+            let sem = DispatchSemaphore(value: 0)
+            mgr.rcinitDaemon(serviceName: svc, framework: fw, process: process, migbypass: false) { proc in
+                created = proc
+                sem.signal()
+            }
+            if sem.wait(timeout: .now() + 14) == .timedOut { break }
+            if created == nil { usleep(150_000) }
+        }
+        guard let proc = created else {
+            return usbJSON(["ok": false, "error": mgr.rcLastError ?? "init returned nil", "attempts": attempts])
+        }
+        rcSessionLock.lock()
+        if process == "remotemanagementd" { rcDaemonProc = proc } else { rcExtraSessions[process] = proc }
+        rcSessionLock.unlock()
+        let got = rcCallRaw(proc, "getpid", [])
+        return usbJSON(["ok": true, "process": process, "pid": Int(proc.pid),
+                        "getpid": Int(got), "alive": proc.isTargetAlive, "attempts": attempts])
+    }
+
+    private func scriptRCReadB64(_ process: String, _ path: String, _ maxStr: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        let raw = Int(maxStr) ?? 16777216
+        let maxBytes = min(max(raw, 1), 67108864)
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        switch rcReadFile(proc, path, maxBytes: maxBytes) {
+        case .success(let data): return usbJSON(["ok": true, "data": data.base64EncodedString()])
+        case .failure(let e): return usbJErr(e.message)
+        }
+    }
+
+    private func scriptRCWriteB64(_ process: String, _ path: String, _ b64: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        guard let data = Data(base64Encoded: b64) else { return usbJErr("invalid base64") }
+        guard data.count <= 67108864 else { return usbJErr("payload exceeds 64 MiB cap") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        var backupNote = "no prior file; no backup"
+        switch rcReadFile(proc, path, maxBytes: 67108864) {
+        case .success(let orig):
+            backup(path, original: orig)
+            backupNote = "backed up \(orig.count) bytes"
+        case .failure(let err):
+            if err.message.contains("errno=[2]") {
+                backupNote = "no prior file (ENOENT); no backup"
+            } else {
+                return usbJErr("backup read failed, refusing to overwrite: \(err.message)")
+            }
+        }
+        switch rcWriteFile(proc, path, data) {
+        case .failure(let err): return usbJErr(err.message)
+        case .success:
+            var verified = false
+            if case .success(let back) = rcReadFile(proc, path, maxBytes: max(data.count, 1)),
+               back.count == data.count {
+                let h1 = SHA256.hash(data: back).map { String(format: "%02x", $0) }.joined()
+                let h2 = SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+                verified = (h1 == h2)
+            }
+            return usbJSON(["ok": true, "written": data.count, "backup": backupNote, "verified": verified])
+        }
+    }
+
+    private func scriptRCFsOp(_ process: String, _ path: String, _ op: String) -> String {
+        guard isValidPath(path) else { return usbJErr("invalid path") }
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let scratch = proc.trojanMem
+        guard scratch != 0 else { return usbJErr("RemoteCall trojanMem unavailable") }
+        guard path.withCString({ proc.remote_write(scratch, string: $0) }) else {
+            return usbJErr("failed to stage path in target")
+        }
+        let r = Int64(bitPattern: rcCallRaw(proc, op, op == "mkdir" ? [scratch, 493] : [scratch]))
+        guard r == 0 else {
+            return usbJErr("RC \(op) failed errno=[\(rcErrno(proc))]")
+        }
+        return usbJSON(["ok": true, "op": op, "path": path])
+    }
+
+    private func scriptRCCall(_ process: String, _ symbol: String, _ argsJSON: String) -> String {
+        guard let proc = rcSession(process: process) else {
+            return usbJErr("no live RemoteCall session for \(process); init it first")
+        }
+        guard let args = usbParseArgs(argsJSON) else { return usbJErr("invalid args array") }
+        guard args.count <= 8 else { return usbJErr("max 8 arguments") }
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        guard dlsym(rtldDefault, symbol) != nil else {
+            return usbJErr("symbol not found: \(symbol)")
+        }
+        rcOpLock.lock()
+        defer { rcOpLock.unlock() }
+        let ret = rcCallRaw(proc, symbol, args)
+        return usbJSON(["ok": true, "result": usbHex(ret)])
+    }
+
+    private func scriptRCDestroy() -> String {
+        rcSessionLock.lock()
+        let d = rcDaemonProc
+        rcDaemonProc = nil
+        let extras = Array(rcExtraSessions.values)
+        rcExtraSessions.removeAll()
+        rcSessionLock.unlock()
+        d?.destroy()
+        for p in extras { p.destroy() }
+        laramgr.shared.rcdestroy()
+        return usbJSON(["ok": true])
+    }
+
+    private func scriptKRead(_ addrStr: String, _ width: Int) -> String {
+        guard let a = usbParseU64(addrStr) else { return usbJErr("invalid address") }
+        switch width {
+        case 64: return usbJSON(["ok": true, "value": usbHex(ds_kread64(a))])
+        case 32: return usbJSON(["ok": true, "value": usbHex(UInt64(ds_kread32(a)))])
+        case 16: return usbJSON(["ok": true, "value": usbHex(UInt64(ds_kread16(a)))])
+        default: return usbJSON(["ok": true, "value": usbHex(UInt64(ds_kread8(a)))])
+        }
+    }
+
+    private func scriptKWrite(_ addrStr: String, _ valStr: String, _ width: Int) -> String {
+        guard let a = usbParseU64(addrStr) else { return usbJErr("invalid address") }
+        guard let v = usbParseU64(valStr) else { return usbJErr("invalid value") }
+        switch width {
+        case 64:
+            let ok = ds_kwrite64_checked(a, v)
+            return usbJSON(["ok": ok, "written": ok])
+        case 32:
+            ds_kwrite32(a, UInt32(truncatingIfNeeded: v))
+            return usbJSON(["ok": true, "written": true])
+        case 16:
+            ds_kwrite16(a, UInt16(truncatingIfNeeded: v))
+            return usbJSON(["ok": true, "written": true])
+        default:
+            ds_kwrite8(a, UInt8(truncatingIfNeeded: v))
+            return usbJSON(["ok": true, "written": true])
+        }
+    }
+
+    private func scriptKReadBuf(_ addrStr: String, _ sizeStr: String) -> String {
+        guard let a = usbParseU64(addrStr) else { return usbJErr("invalid address") }
+        guard let n64 = UInt64(sizeStr), n64 > 0, n64 <= 16 * 1024 * 1024 else { return usbJErr("invalid size") }
+        let n = Int(n64)
+        var data = Data(count: n)
+        data.withUnsafeMutableBytes { raw in
+            ds_kreadbuf(a, raw.baseAddress, n64)
+        }
+        return usbJSON(["ok": true, "data": data.base64EncodedString()])
+    }
+
+    private func scriptKWriteBuf(_ addrStr: String, _ b64: String) -> String {
+        guard let a = usbParseU64(addrStr) else { return usbJErr("invalid address") }
+        guard let data = Data(base64Encoded: b64) else { return usbJErr("invalid base64") }
+        data.withUnsafeBytes { raw in
+            ds_kwritebuf(a, raw.baseAddress, UInt64(data.count))
+        }
+        return usbJSON(["ok": true, "written": data.count])
+    }
+
+    private func scriptCallAddr(_ addrStr: String, _ argsJSON: String) -> String {
+        guard let a = usbParseU64(addrStr), a != 0 else { return usbJErr("invalid address") }
+        guard let args = usbParseArgs(argsJSON), args.count <= 8 else { return usbJErr("invalid args") }
+        var padded = args
+        while padded.count < 8 { padded.append(0) }
+        let fn = unsafeBitCast(UInt(truncatingIfNeeded: a), to: USBNativeFn8.self)
+        let ret = fn(padded[0], padded[1], padded[2], padded[3], padded[4], padded[5], padded[6], padded[7])
+        return usbJSON(["ok": true, "result": usbHex(ret)])
+    }
+
+    private func scriptDlsym(_ name: String) -> String {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let p = dlsym(rtldDefault, name) else { return usbJErr("symbol not found: \(name)") }
+        return usbJSON(["ok": true, "addr": usbHex(UInt64(UInt(bitPattern: p)))])
+    }
+
+    private func scriptCallNative(_ name: String, _ argsJSON: String) -> String {
+        let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
+        guard let p = dlsym(rtldDefault, name) else { return usbJErr("symbol not found: \(name)") }
+        return scriptCallAddr(usbHex(UInt64(UInt(bitPattern: p))), argsJSON)
+    }
+
+    private func scriptCmd(_ action: String, _ paramsJSON: String) -> String {
+        let obj = (try? JSONSerialization.jsonObject(with: Data(paramsJSON.utf8), options: [])) as? [String: Any] ?? [:]
+        return respToJS(runCommand(action, obj: obj))
+    }
+
+    private func scriptPrelude() -> String {
+        return #"""
+        var __logs = [];
+        function print() { var parts = []; for (var i = 0; i < arguments.length; i++) parts.push(String(arguments[i])); __logs.push(parts.join(' ')); }
+        var console = { log: print, info: print, warn: print, error: print };
+        function __unwrap(raw) {
+            var o;
+            try { o = JSON.parse(raw); } catch (e) { throw new Error('native returned invalid JSON: ' + raw); }
+            if (o && o.ok === false) throw new Error(o.error || 'native error');
+            return o;
+        }
+        function __hexArg(a) {
+            if (typeof a === 'string') return a;
+            if (typeof a === 'number') { if (!isFinite(a)) throw new Error('bad number'); return '0x' + Math.trunc(a).toString(16); }
+            if (typeof a === 'bigint') return '0x' + a.toString(16);
+            throw new Error('bad arg type: ' + typeof a);
+        }
+        var lara = {
+            log: print,
+            sleep: function(ms) { __unwrap(__sleep(String(ms))); },
+            readFileBase64: function(p) { return __unwrap(__readB64(p)).data; },
+            readFile: function(p) { return __unwrap(__readText(p)).data; },
+            writeFileBase64: function(p, b64) { return __unwrap(__writeB64(p, b64)); },
+            writeFile: function(p, text) { return __unwrap(__writeText(p, text)); },
+            plistRead: function(p) { return __unwrap(__plistRead(p)).value; },
+            plistSet: function(p, key, val) { return __unwrap(__plistSetJson(p, key, JSON.stringify(val))); },
+            plistRemove: function(p, key) { return __unwrap(__plistRemove(p, key)); },
+            listdir: function(p, limit) { return __unwrap(__listdir(p, String(limit === undefined ? 1000 : limit))); },
+            stat: function(p) { return __unwrap(__stat(p)); },
+            diag: function() { return __unwrap(__diag()); },
+            backups: function() { return __unwrap(__backups()); },
+            b64encode: function(s) { return __b64enc(s); },
+            b64decode: function(s) { return __b64dec(s); },
+            cmd: function(action, params) { return __unwrap(__cmd(action, JSON.stringify(params || {}))); },
+            rc: {
+                initSpringboard: function() { return __unwrap(__rcInitSpringboard()); },
+                initDaemon: function() { return __unwrap(__rcInitDaemon()); },
+                initProcess: function(process, service, framework) { return __unwrap(__rcInitProcess(process, service || '', framework || '')); },
+                readBase64: function(process, path, max) { return __unwrap(__rcReadB64(process, path, String(max === undefined ? 16777216 : max))).data; },
+                readFile: function(process, path, max) { return __b64dec(__unwrap(__rcReadB64(process, path, String(max === undefined ? 16777216 : max))).data); },
+                writeBase64: function(process, path, b64) { return __unwrap(__rcWriteB64(process, path, b64)); },
+                writeFile: function(process, path, text) { return __unwrap(__rcWriteB64(process, path, __b64enc(text))); },
+                delete: function(process, path) { return __unwrap(__rcDelete(process, path)); },
+                mkdir: function(process, path) { return __unwrap(__rcMkdir(process, path)); },
+                call: function(process, symbol, args) {
+                    var hx = []; var a = args || [];
+                    for (var i = 0; i < a.length; i++) hx.push(__hexArg(a[i]));
+                    return __unwrap(__rcCall(process, symbol, JSON.stringify(hx))).result;
+                },
+                destroy: function() { return __unwrap(__rcDestroy()); }
+            },
+            kread64: function(a) { return __unwrap(__kread64(String(a))).value; },
+            kread32: function(a) { return __unwrap(__kread32(String(a))).value; },
+            kread16: function(a) { return __unwrap(__kread16(String(a))).value; },
+            kread8: function(a) { return __unwrap(__kread8(String(a))).value; },
+            kwrite64: function(a, v) { return __unwrap(__kwrite64(String(a), String(v))); },
+            kwrite32: function(a, v) { return __unwrap(__kwrite32(String(a), String(v))); },
+            kwrite16: function(a, v) { return __unwrap(__kwrite16(String(a), String(v))); },
+            kwrite8: function(a, v) { return __unwrap(__kwrite8(String(a), String(v))); },
+            kreadBuf: function(a, n) { return __unwrap(__kreadBuf(String(a), String(n))).data; },
+            kwriteBuf: function(a, b64) { return __unwrap(__kwriteBuf(String(a), b64)); },
+            dlsym: function(name) { return __unwrap(__dlsym(name)).addr; },
+            callAddr: function(addr, args) {
+                var hx = []; (args || []).forEach(function(x) { hx.push(__hexArg(x)); });
+                return __unwrap(__callAddr(String(addr), JSON.stringify(hx))).result;
+            },
+            callNative: function(name, args) {
+                var hx = []; (args || []).forEach(function(x) { hx.push(__hexArg(x)); });
+                return __unwrap(__callNative(name, JSON.stringify(hx))).result;
+            },
+            alloc: function(n) { return __unwrap(__alloc(String(n))).ptr; },
+            allocString: function(s) { return __unwrap(__allocString(s)).ptr; },
+            free: function(p) { return __unwrap(__free(String(p))); },
+            memRead: function(p, n) { return __unwrap(__memRead(String(p), String(n))).data; },
+            memWrite: function(p, b64) { return __unwrap(__memWrite(String(p), b64)); },
+            hexToBigInt: function(h) { return BigInt(h); }
+        };
+        """#
+    }
+
+    private func runScript(_ code: String) -> Response {
+        guard let ctx = JSContext() else {
+            return .json(500, "Error", ["ok": false, "error": "failed to create JSContext"])
+        }
+        let readB64: @convention(block) (String) -> String = { [weak self] p in self?.scriptReadB64(p) ?? usbJErr("gone") }
+        let readText: @convention(block) (String) -> String = { [weak self] p in self?.scriptReadText(p) ?? usbJErr("gone") }
+        let writeB64: @convention(block) (String, String) -> String = { [weak self] p, b in self?.scriptWriteB64(p, b) ?? usbJErr("gone") }
+        let writeText: @convention(block) (String, String) -> String = { [weak self] p, t in self?.scriptWriteText(p, t) ?? usbJErr("gone") }
+        let plistRead: @convention(block) (String) -> String = { [weak self] p in self?.scriptPlistRead(p) ?? usbJErr("gone") }
+        let plistSet: @convention(block) (String, String, String) -> String = { [weak self] p, k, v in self?.scriptPlistSetJSON(p, k, v) ?? usbJErr("gone") }
+        let plistRemove: @convention(block) (String, String) -> String = { [weak self] p, k in self?.scriptPlistRemove(p, k) ?? usbJErr("gone") }
+        let listdir: @convention(block) (String, String) -> String = { [weak self] p, l in self?.scriptListdir(p, l) ?? usbJErr("gone") }
+        let stat: @convention(block) (String) -> String = { [weak self] p in self?.scriptStat(p) ?? usbJErr("gone") }
+        let diag: @convention(block) () -> String = { [weak self] in self?.respToJS(self?.diagResponse() ?? .text(500, "Error", "gone")) ?? usbJErr("gone") }
+        let backups: @convention(block) () -> String = { [weak self] in self?.respToJS(self?.backupsResponse() ?? .text(500, "Error", "gone")) ?? usbJErr("gone") }
+        let b64enc: @convention(block) (String) -> String = { s in Data(s.utf8).base64EncodedString() }
+        let b64dec: @convention(block) (String) -> String = { b in
+            guard let d = Data(base64Encoded: b) else { return "" }
+            return String(data: d, encoding: .utf8) ?? ""
+        }
+        let cmd: @convention(block) (String, String) -> String = { [weak self] a, p in self?.scriptCmd(a, p) ?? usbJErr("gone") }
+        let rcInitSB: @convention(block) () -> String = { [weak self] in self?.scriptRCInitSpringboard() ?? usbJErr("gone") }
+        let rcInitD: @convention(block) () -> String = { [weak self] in self?.scriptRCInitDaemon() ?? usbJErr("gone") }
+        let rcInitP: @convention(block) (String, String, String) -> String = { [weak self] p, s, f in self?.scriptRCInitProcess(p, s, f) ?? usbJErr("gone") }
+        let rcRead: @convention(block) (String, String, String) -> String = { [weak self] p, path, m in self?.scriptRCReadB64(p, path, m) ?? usbJErr("gone") }
+        let rcWrite: @convention(block) (String, String, String) -> String = { [weak self] p, path, b in self?.scriptRCWriteB64(p, path, b) ?? usbJErr("gone") }
+        let rcDelete: @convention(block) (String, String) -> String = { [weak self] p, path in self?.scriptRCFsOp(p, path, "unlink") ?? usbJErr("gone") }
+        let rcMkdir: @convention(block) (String, String) -> String = { [weak self] p, path in self?.scriptRCFsOp(p, path, "mkdir") ?? usbJErr("gone") }
+        let rcCall: @convention(block) (String, String, String) -> String = { [weak self] p, sym, a in self?.scriptRCCall(p, sym, a) ?? usbJErr("gone") }
+        let rcDestroy: @convention(block) () -> String = { [weak self] in self?.scriptRCDestroy() ?? usbJErr("gone") }
+        let kread64: @convention(block) (String) -> String = { [weak self] a in self?.scriptKRead(a, 64) ?? usbJErr("gone") }
+        let kread32: @convention(block) (String) -> String = { [weak self] a in self?.scriptKRead(a, 32) ?? usbJErr("gone") }
+        let kread16: @convention(block) (String) -> String = { [weak self] a in self?.scriptKRead(a, 16) ?? usbJErr("gone") }
+        let kread8: @convention(block) (String) -> String = { [weak self] a in self?.scriptKRead(a, 8) ?? usbJErr("gone") }
+        let kwrite64: @convention(block) (String, String) -> String = { [weak self] a, v in self?.scriptKWrite(a, v, 64) ?? usbJErr("gone") }
+        let kwrite32: @convention(block) (String, String) -> String = { [weak self] a, v in self?.scriptKWrite(a, v, 32) ?? usbJErr("gone") }
+        let kwrite16: @convention(block) (String, String) -> String = { [weak self] a, v in self?.scriptKWrite(a, v, 16) ?? usbJErr("gone") }
+        let kwrite8: @convention(block) (String, String) -> String = { [weak self] a, v in self?.scriptKWrite(a, v, 8) ?? usbJErr("gone") }
+        let kreadBuf: @convention(block) (String, String) -> String = { [weak self] a, n in self?.scriptKReadBuf(a, n) ?? usbJErr("gone") }
+        let kwriteBuf: @convention(block) (String, String) -> String = { [weak self] a, b in self?.scriptKWriteBuf(a, b) ?? usbJErr("gone") }
+        let dlsymJS: @convention(block) (String) -> String = { [weak self] n in self?.scriptDlsym(n) ?? usbJErr("gone") }
+        let callAddr: @convention(block) (String, String) -> String = { [weak self] a, ar in self?.scriptCallAddr(a, ar) ?? usbJErr("gone") }
+        let callNative: @convention(block) (String, String) -> String = { [weak self] n, ar in self?.scriptCallNative(n, ar) ?? usbJErr("gone") }
+        let alloc: @convention(block) (String) -> String = { s in
+            guard let n = UInt64(s), n > 0, n <= 256 * 1024 * 1024 else { return usbJErr("invalid size") }
+            guard let p = malloc(Int(n)) else { return usbJErr("malloc failed") }
+            return usbJSON(["ok": true, "ptr": usbHex(UInt64(UInt(bitPattern: p)))])
+        }
+        let allocString: @convention(block) (String) -> String = { s in
+            guard let p = strdup(s) else { return usbJErr("strdup failed") }
+            return usbJSON(["ok": true, "ptr": usbHex(UInt64(UInt(bitPattern: p)))])
+        }
+        let freeJS: @convention(block) (String) -> String = { p in
+            if let a = usbParseU64(p), let raw = UnsafeMutableRawPointer(bitPattern: UInt(a)) {
+                free(raw)
+                return usbJSON(["ok": true])
+            }
+            return usbJErr("invalid pointer")
+        }
+        let memRead: @convention(block) (String, String) -> String = { p, nStr in
+            guard let a = usbParseU64(p), let raw = UnsafeRawPointer(bitPattern: UInt(a)) else { return usbJErr("invalid pointer") }
+            guard let n = Int(nStr), n > 0, n <= 64 * 1024 * 1024 else { return usbJErr("invalid size") }
+            return usbJSON(["ok": true, "data": Data(bytes: raw, count: n).base64EncodedString()])
+        }
+        let memWrite: @convention(block) (String, String) -> String = { p, b64 in
+            guard let a = usbParseU64(p), let raw = UnsafeMutableRawPointer(bitPattern: UInt(a)) else { return usbJErr("invalid pointer") }
+            guard let d = Data(base64Encoded: b64) else { return usbJErr("invalid base64") }
+            d.withUnsafeBytes { buf in
+                if let base = buf.baseAddress, d.count > 0 { memcpy(raw, base, d.count) }
+            }
+            return usbJSON(["ok": true, "written": d.count])
+        }
+        let sleepJS: @convention(block) (String) -> String = { msStr in
+            let ms = min(max(UInt64(msStr) ?? 0, 0), 60000)
+            usleep(useconds_t(ms * 1000))
+            return usbJSON(["ok": true])
+        }
+
+        installJS("__readB64", readB64, in: ctx)
+        installJS("__readText", readText, in: ctx)
+        installJS("__writeB64", writeB64, in: ctx)
+        installJS("__writeText", writeText, in: ctx)
+        installJS("__plistRead", plistRead, in: ctx)
+        installJS("__plistSetJson", plistSet, in: ctx)
+        installJS("__plistRemove", plistRemove, in: ctx)
+        installJS("__listdir", listdir, in: ctx)
+        installJS("__stat", stat, in: ctx)
+        installJS("__diag", diag, in: ctx)
+        installJS("__backups", backups, in: ctx)
+        installJS("__b64enc", b64enc, in: ctx)
+        installJS("__b64dec", b64dec, in: ctx)
+        installJS("__cmd", cmd, in: ctx)
+        installJS("__rcInitSpringboard", rcInitSB, in: ctx)
+        installJS("__rcInitDaemon", rcInitD, in: ctx)
+        installJS("__rcInitProcess", rcInitP, in: ctx)
+        installJS("__rcReadB64", rcRead, in: ctx)
+        installJS("__rcWriteB64", rcWrite, in: ctx)
+        installJS("__rcDelete", rcDelete, in: ctx)
+        installJS("__rcMkdir", rcMkdir, in: ctx)
+        installJS("__rcCall", rcCall, in: ctx)
+        installJS("__rcDestroy", rcDestroy, in: ctx)
+        installJS("__kread64", kread64, in: ctx)
+        installJS("__kread32", kread32, in: ctx)
+        installJS("__kread16", kread16, in: ctx)
+        installJS("__kread8", kread8, in: ctx)
+        installJS("__kwrite64", kwrite64, in: ctx)
+        installJS("__kwrite32", kwrite32, in: ctx)
+        installJS("__kwrite16", kwrite16, in: ctx)
+        installJS("__kwrite8", kwrite8, in: ctx)
+        installJS("__kreadBuf", kreadBuf, in: ctx)
+        installJS("__kwriteBuf", kwriteBuf, in: ctx)
+        installJS("__dlsym", dlsymJS, in: ctx)
+        installJS("__callAddr", callAddr, in: ctx)
+        installJS("__callNative", callNative, in: ctx)
+        installJS("__alloc", alloc, in: ctx)
+        installJS("__allocString", allocString, in: ctx)
+        installJS("__free", freeJS, in: ctx)
+        installJS("__memRead", memRead, in: ctx)
+        installJS("__memWrite", memWrite, in: ctx)
+        installJS("__sleep", sleepJS, in: ctx)
+
+        _ = ctx.evaluateScript(scriptPrelude())
+        if let ex = ctx.exception {
+            return .json(500, "Error", ["ok": false, "error": "prelude: \(ex.toString() ?? "exception")"])
+        }
+        var result = "undefined"
+        if let val = ctx.evaluateScript(code), !val.isUndefined, !val.isNull {
+            result = val.toString() ?? "undefined"
+        }
+        let logs = (ctx.objectForKeyedSubscript("__logs")?.toArray() ?? []).map { String(describing: $0) }
+        if let ex = ctx.exception {
+            return .json(500, "Error", ["ok": false, "error": ex.toString() ?? "exception", "logs": logs])
+        }
+        return .json(200, "OK", ["ok": true, "result": result, "logs": logs])
     }
 }
