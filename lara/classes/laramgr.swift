@@ -622,6 +622,11 @@ final class laramgr: ObservableObject {
                 // Keep wasRcReadyBeforeLifecycle so the next foreground event /
                 // retry still rebuilds RemoteCall instead of dropping it until
                 // respring/reboot.
+                if ds_hw_mte_enabled() != 0 {
+                    self.rcLastError = "Background resume failed (\(result)); MTE hardware — not retrying."
+                    self.logmsg("lifecycle background: MTE hardware — skipping resume retry (socket carrier unavailable)")
+                    return
+                }
                 self.rcLastError = "Background resume failed (\(result)); retrying."
                 self.logmsg("lifecycle foreground: resume failed (\(result)); scheduling retry")
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
@@ -751,12 +756,17 @@ final class laramgr: ObservableObject {
                         logmsg("lifecycle foreground: fast resume ok; exploit preserved")
                     }
                 } else {
-                    rcLastError = "Background resume failed (\(rr)); retrying."
-                    logmsg("lifecycle foreground: fast resume failed (\(rr)); scheduling retry")
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
-                        guard let self, self.sceneIsActive, self.dsready,
-                              !self.backgroundSuspendInFlight, !self.lifecycleTeardownInFlight else { return }
-                        self.handleSceneBecameActive()
+                    if ds_hw_mte_enabled() != 0 {
+                        rcLastError = "Background resume failed (\(rr)); MTE hardware — not retrying."
+                        logmsg("lifecycle foreground: MTE hardware — skipping fast resume retry (socket carrier unavailable)")
+                    } else {
+                        rcLastError = "Background resume failed (\(rr)); retrying."
+                        logmsg("lifecycle foreground: fast resume failed (\(rr)); scheduling retry")
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                            guard let self, self.sceneIsActive, self.dsready,
+                                  !self.backgroundSuspendInFlight, !self.lifecycleTeardownInFlight else { return }
+                            self.handleSceneBecameActive()
+                        }
                     }
                 }
             }
