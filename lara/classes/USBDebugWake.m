@@ -13,8 +13,8 @@
 
 void lara_usdbg_xpc_wake(const char *service) {
     if (!service) return;
-    xpc_connection_t conn = xpc_connection_create_mach_service(
-        service, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0), 0);
+    xpc_connection_t conn = xpc_connection_create(
+        service, dispatch_get_global_queue(QOS_CLASS_UTILITY, 0));
     if (!conn) return;
     xpc_connection_set_event_handler(conn, ^(xpc_object_t event) {
         (void)event;
@@ -23,9 +23,7 @@ void lara_usdbg_xpc_wake(const char *service) {
     xpc_object_t msg = xpc_dictionary_create(NULL, NULL, 0);
     if (msg) {
         xpc_connection_send_message(conn, msg);
-        xpc_release(msg);
     }
-    xpc_release(conn);
 }
 
 void lara_usdbg_notify_post(const char *name) {
