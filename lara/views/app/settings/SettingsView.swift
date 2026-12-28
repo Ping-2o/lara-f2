@@ -60,6 +60,10 @@ struct SettingsView: View {
                     NavigationLink("Credits", destination: CreditsView())
                 }
 
+                Section(header: HeaderLabel(text: "Debug Bridge", icon: "terminal")) {
+                    NavigationLink("USB / Remote Debug", destination: USBDebugSettingsView())
+                }
+
                 Section(header: HeaderLabel(text: "Profile", icon: "arrow.triangle.2.circlepath")) {
                     Button {
                         guard !refreshingProfile else { return }

@@ -40,6 +40,10 @@ struct lara: App {
         if keepalive {
             toggleka()
         }
+
+        if UserDefaults.standard.bool(forKey: "lara.usbdebug.enabled") {
+            USBDebugServer.shared.start()
+        }
         
         if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") {
             globallogger.capture()

@@ -1,0 +1,129 @@
+# USB / Remote Debug Bridge (local patch)
+
+Adds an authenticated localhost HTTP control server to lara-f2 so a host script can inspect
+and modify files on the device over USB (`iproxy`) or, optionally, over LAN.
+
+## Files added / changed
+
+| File | Purpose |
+|---|---|
+| `lara/classes/USBDebugServer.swift` | `NWListener` HTTP server, token auth, SBX/VFS file + plist helpers, allowlisted commands |
+| `lara/views/app/settings/USBDebugSettingsView.swift` | Settings UI: enable, port, LAN toggle, token display/copy/regenerate |
+| `lara/views/app/settings/SettingsView.swift` | Added "USB / Remote Debug" link under "Debug Bridge" |
+| `lara/lara.swift` | Auto-start server on launch if enabled |
+| `tools/lara_usb.py` | Stdlib-only host CLI client |
+
+Xcode's synchronized root groups pick up the new `.swift` files automatically; no
+`project.pbxproj` edit is required.
+
+## Build and install
+
+Requires macOS + Xcode and your own signing team/bundle ID (see `docs/BUILD.md` §1, §2, §4):
+
+```bash
+xcodebuild -project lara.xcodeproj -scheme lara -configuration Release -sdk iphoneos \
+  -derivedDataPath /tmp/lara_dd build CODE_SIGNING_ALLOWED=NO
+
+rm -rf /tmp/lara_pkg && mkdir -p /tmp/lara_pkg/Payload
+cp -R /tmp/lara_dd/Build/Products/Release-iphoneos/lara.app /tmp/lara_pkg/Payload/
+(cd /tmp/lara_pkg && zip -qry /tmp/lara-usbdebug.ipa Payload)
+```
+
+Re-sign/package with your usual toolchain (Xcode `xcrun devicectl` or your Linux
+`iloader` / `isideload` flow) and install over USB.
+
+## DANGER model (no one-shot mutations)
+
+Every mutating call is gated by **three** independent safeguards:
+
+1. **Settings opt-in:** `Allow Dangerous Writes` is OFF by default. Without it, every
+   mutating endpoint returns `403 Forbidden` with the full danger warning and makes no change.
+2. **Preview-only default:** calling `PUT /file`, `POST /plist`, or `POST /cmd` without
+   `?confirm=1` **never writes anything**. It returns `409 Confirmation Required` with
+   `danger`, `warning`, a SHA-256 `digest` of the exact request+body, and a short-lived
+   `confirmToken` (TTL 120 s). `GET /danger` lists all warnings.
+3. **Exact-payload second step:** repeat the identical request with `?confirm=1` and
+   `X-Lara-Confirm-Token: <token>`. The server rejects expired tokens or any payload whose
+   digest differs from the preview. The host client additionally requires
+   `--confirm --ack DANGER` and prompts for `DANGER` on a TTY; otherwise it exits after the
+   preview with code 2.
+
+Sensitive reads (`disabled.plist`, `EffectiveUserSettings.plist`, `ConfigurationProfiles`,
+`RMAdminStore`, `ManagedSettings`, `ScreenTimeAgent`) return an `X-Lara-Danger` warning header.
+
+## Use
+
+1. On the phone: **Run Exploit**, then **Initialize System** (VFS + SBX must be ready
+   for root filesystem access).
+2. Settings → **USB / Remote Debug** → enable the server, copy the token, and only if you
+   intend to write, enable **Allow Dangerous Writes**.
+3. On the host, forward the device's localhost port over USB:
+
+   ```bash
+   iproxy 4712 4712
+   ```
+
+4. Export the token and use the client. Mutating commands preview first; add
+   `--confirm --ack DANGER` only after inspecting the warning and digest:
+
+   ```bash
+   export LARA_USB_TOKEN=<token>
+   python3 tools/lara_usb.py status
+   python3 tools/lara_usb.py danger
+   python3 tools/lara_usb.py plist /private/var/mobile/Library/UserConfigurationProfiles/EffectiveUserSettings.plist
+   python3 tools/lara_usb.py cat /private/var/db/com.apple.xpc.launchd/disabled.plist --out disabled.plist
+   python3 tools/lara_usb.py logs 100
+
+   # Preview (exit code 2, no changes made):
+   python3 tools/lara_usb.py plist-set /private/var/mobile/Library/UserConfigurationProfiles/EffectiveUserSettings.plist \
+       restrictedBool.allowAppRemoval.value bool true
+   # Execute the exact same operation after verifying preview:
+   python3 tools/lara_usb.py --confirm --ack DANGER plist-set \
+       /private/var/mobile/Library/UserConfigurationProfiles/EffectiveUserSettings.plist \
+       restrictedBool.allowAppRemoval.value bool true
+
+   python3 tools/lara_usb.py put /path/to/target /local/file                  # preview
+   python3 tools/lara_usb.py --confirm --ack DANGER put /path/to/target /local/file
+   python3 tools/lara_usb.py cmd screentime_disable                           # preview
+   python3 tools/lara_usb.py --confirm --ack DANGER cmd screentime_disable
+   python3 tools/lara_usb.py repl                                             # read-only + previews
+   ```
+
+## API
+
+All requests require `X-Lara-Token: <token>`. Default bind is `127.0.0.1:4712` (USB-only
+via `iproxy`); "Allow LAN binding" switches to `0.0.0.0` and should be left off.
+
+| Endpoint | Description |
+|---|---|
+| `GET /status` | `dsready`, `vfsready`, `sbxready`, `rcready`, `hasOffsets`, `vfs_isready`, `dangerMode`, `mutationsAllowed`, `twoStepConfirmation` |
+| `GET /danger` | all danger warnings, required flow, and endpoint risk levels |
+| `GET /logs?lines=N` | tail of app logs |
+| `GET /file?path=<abs>` | raw file bytes (+ `X-Lara-Danger` on sensitive paths) |
+| `PUT /file?path=<abs>` | **CRITICAL, two-step**; overwrite file (size constraint below) |
+| `GET /plist?path=<abs>` | plist as JSON |
+| `POST /plist?path=<abs>&op=set\|remove&key=<dot.path>&type=bool\|int\|string&value=...` | **CRITICAL, two-step**; targeted plist edit |
+| `POST /cmd` | **CRITICAL, two-step**; JSON `{"action":"run\|vfsinit\|sbxescape\|screentime_disable\|screentime_enable\|respring"}` |
+
+Mutating endpoints: first call returns `409` preview with `confirmToken`; repeat with
+`?confirm=1` and `X-Lara-Confirm-Token: <token>` within 120 s to execute.
+
+## Constraints and safety
+
+* `vfs_overwritefile` patches `vm_map_entry` protections and overwrites in place: **new data
+  must be ≤ original size**. `POST /plist` compacts XML→binary and pads with `\n` to the
+  original length; `PUT /file` returns `413` if the payload is larger.
+* Every overwrite backs up the original to the app's `Documents/USBDebugBackups/`.
+* No arbitrary code execution, no `launchd` persistence, no debugserver/entitlement bypass.
+  Commands are a fixed allowlist.
+* The server is off by default and bound to loopback; treat the token as a password and
+  regenerate it if it leaks.
+* No iPhone was connected and no Xcode toolchain was available when this patch was written,
+  so it has not been compiled or run on-device yet.
+
+## No-rebuild fallback (AFC file sharing)
+
+`lara/Info.plist` sets `UIFileSharingEnabled = true`, so the app's `Documents/` folder is
+already reachable over USB with `ifuse` / `pymobiledevice3 afc` / `idevicebackup2`. You can
+stage input files or pull backups/logs from the app container without rebuilding, but AFC
+cannot reach root filesystem paths — that needs the SBX/VFS bridge above.
