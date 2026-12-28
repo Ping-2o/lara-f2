@@ -1340,27 +1340,46 @@ final class USBDebugServer: ObservableObject {
                                      "pid": Int(existing.pid), "getpid": Int(got)], headers: ["X-Lara-Danger": "CRITICAL: RemoteCall session already active"])
         }
         // Idle daemons have all threads blocked in kernel waits, so the guard AST
-        // only fires once a thread returns to userspace. Send ONE wake ping from the
-        // SpringBoard RC session, sequentially before init (never concurrently with
-        // another RemoteCall operation; concurrent sessions corrupt shared RC state).
+        // only fires once a thread returns to userspace. Wake threads with local
+        // in-process XPC + Darwin notify (no concurrent SpringBoard RC; concurrent
+        // RemoteCall sessions corrupt shared RC state). Retry across daemon threads
+        // (RemoteCall blacklists a thread after a 10s guard timeout).
         if let sb = mgr.sbProc, sb.isTargetAlive, !sb.isBroken {
             wake_up_daemon(sb, "com.apple.remotemanagementd", nil)
-            print("[usbdebug] rcinit_remotemanagementd: single wake ping sent")
-            usleep(20_000)
+            print("[usbdebug] rcinit_remotemanagementd: pre-init SpringBoard wake sent")
         }
-        let sem = DispatchSemaphore(value: 0)
+        let wakeTimer = DispatchSource.makeTimerSource(queue: DispatchQueue.global(qos: .utility))
+        wakeTimer.schedule(deadline: .now(), repeating: .milliseconds(250))
+        wakeTimer.setEventHandler {
+            lara_usdbg_xpc_wake("com.apple.remotemanagementd")
+            lara_usdbg_notify_post("com.apple.remotemanagement.accountsChanged")
+        }
+        wakeTimer.resume()
+        defer { wakeTimer.cancel() }
+        print("[usbdebug] rcinit_remotemanagementd: local wake timer started")
+
+        let start = Date()
         var created: RemoteCall?
-        mgr.rcinitDaemon(serviceName: "com.apple.remotemanagementd", framework: nil,
-                         process: "remotemanagementd", migbypass: false) { proc in
-            created = proc
-            sem.signal()
-        }
-        if sem.wait(timeout: .now() + 60) == .timedOut {
-            return .text(504, "Gateway Timeout",
-                         "RC init (remotemanagementd) timed out after 60s; check /status and app logs")
+        var attempts = 0
+        while created == nil && attempts < 4 && Date().timeIntervalSince(start) < 48 {
+            attempts += 1
+            print("[usbdebug] rcinit_remotemanagementd: attempt \(attempts)")
+            let sem = DispatchSemaphore(value: 0)
+            mgr.rcinitDaemon(serviceName: "com.apple.remotemanagementd", framework: nil,
+                             process: "remotemanagementd", migbypass: false) { proc in
+                created = proc
+                sem.signal()
+            }
+            if sem.wait(timeout: .now() + 14) == .timedOut {
+                break
+            }
+            if created == nil {
+                usleep(150_000)
+            }
         }
         guard let proc = created else {
-            return .json(500, "Error", ["ok": false, "error": mgr.rcLastError ?? "init returned nil"])
+            return .json(500, "Error", ["ok": false, "error": mgr.rcLastError ?? "init returned nil",
+                                        "attempts": attempts])
         }
         rcSessionLock.lock()
         rcDaemonProc = proc

@@ -38,6 +38,9 @@ bool ch_remote_session_is_broken(void);
 
 #import <zlib.h>
 
+void lara_usdbg_xpc_wake(const char *service);
+void lara_usdbg_notify_post(const char *name);
+
 long findcachedataoff(const char *mgkey);
 void LaraClearIconCache(void);
 
