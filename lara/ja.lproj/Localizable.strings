@@ -21,7 +21,7 @@
 "Add Passcode Repo" = "パスコードリポジトリを追加";
 "Address Space Layout Randomization. Probably not useful for you." = "アドレス空間配置のランダム化です。おそらく必要ありません。";
 "Alerts & Overlays" = "アラートとオーバーレイ";
-"All tweaks are done in memory, so if something goes wrong, please reboot your device. Made with love by [jailbreak.party](https://jailbreak.party). This section of tweaks is also available as a [seperate app!](https://github.com/jailbreakdotparty/dirtyZero)" = "すべてのツイークはメモリ上で適用されるため、問題が起きた場合はデバイスを再起動してください。[jailbreak.party](https://jailbreak.party) が心を込めて制作しました。このセクションのツイークは[独立した App](https://github.com/jailbreakdotparty/dirtyZero) としても利用できます。";
+"All tweaks are done in memory, so if something goes wrong, please reboot your device. Made with love by [jailbreak.party](https://jailbreak.party). This section of tweaks is also available as a [seperate app!](https://github.com/jailbreakdotparty/dirtyZero)" = "すべての Tweak はメモリ上で適用されるため、問題が起きた場合はデバイスを再起動してください。[jailbreak.party](https://jailbreak.party) が心を込めて制作しました。このセクションの Tweak は[独立した App](https://github.com/jailbreakdotparty/dirtyZero) としても利用できます。";
 "Allow >10 dock icons" = "Dock に 10 個を超えるアイコンを許可";
 "Allow Installing iPadOS Apps" = "iPadOS App のインストールを許可";
 "Alright." = "わかりました。";
@@ -45,14 +45,14 @@
 "Apply Home Screen Grid" = "ホーム画面のグリッドを適用";
 "Apply Passcode Theme" = "パスコードテーマを適用";
 "Apply Themes" = "テーマを適用";
-"Apply Tweaks" = "ツイークを適用";
+"Apply Tweaks" = "Tweak を適用";
 "Applying" = "適用中";
 "applying %@" = "%@ を適用中";
 "Applying Icons" = "アイコンを適用中";
 "Apps" = "App";
 "ASLR" = "ASLR";
 "ASLR:" = "ASLR：";
-"Attempted to apply all tweaks!" = "すべてのツイークの適用を試みました！";
+"Attempted to apply all tweaks!" = "すべての Tweak の適用を試みました！";
 "Authentication Debug Line" = "認証デバッグライン";
 "Backdrops" = "Backdrops";
 "Basic" = "基本";
@@ -167,7 +167,7 @@
 "Directly in ContentView" = "ContentView 内で直接";
 "Directory is empty." = "ディレクトリは空です。";
 "dirtyZero" = "dirtyZero";
-"dirtyZero Tweaks" = "dirtyZero ツイーク";
+"dirtyZero Tweaks" = "dirtyZero Tweak";
 "Disable AirDrop Ping" = "AirDrop の通知音を無効化";
 "Disable ALL Accent Colors" = "すべてのアクセントカラーを無効化";
 "Disable ALL Banners" = "すべてのバナーを無効化";
@@ -219,7 +219,7 @@
 "Enable Helvetica Font" = "Helvetica フォントを有効にする";
 "Enable Helvetica Font " = "Helvetica フォントを有効にする";
 "Enable OTA Updates" = "OTA アップデートを有効にする";
-"Enable Risky Tweaks" = "危険なツイークを有効にする";
+"Enable Risky Tweaks" = "危険な Tweak を有効にする";
 "Enable Screen Time" = "スクリーンタイムを有効にする";
 "Enable Solarium Fallback" = "Solarium Fallback を有効にする";
 "Enable Spoof EU Region" = "EU 地域の偽装を有効にする";
@@ -251,9 +251,9 @@
 "Export MobileGestalt from Filesystem" = "ファイルシステムから MobileGestalt をエクスポート";
 "Export Original MobileGestalt" = "元の MobileGestalt をエクスポート";
 "Extra Tools" = "追加ツール";
-"Failed to Apply Tweak" = "ツイークの適用に失敗しました";
+"Failed to Apply Tweak" = "Tweak の適用に失敗しました";
 "failed to build empty plist" = "空の plist の作成に失敗しました";
-"Failed to enable Liquid Glass Tweaks!" = "Liquid Glass ツイークの有効化に失敗しました！";
+"Failed to enable Liquid Glass Tweaks!" = "Liquid Glass Tweak の有効化に失敗しました！";
 "Failed to encode image" = "画像のエンコードに失敗しました";
 "Failed to encode pass.json" = "pass.json のエンコードに失敗しました";
 "Failed to export MobileGestalt!" = "MobileGestalt のエクスポートに失敗しました！";
@@ -298,7 +298,7 @@
 "Frontend rewrite" = "フロントエンドの書き直し";
 "Full" = "フル";
 "Function (symbol or 0xaddr)" = "関数 (シンボルまたは 0xaddr)";
-"Generic Youtube Tweaks" = "汎用 YouTube ツイーク";
+"Generic Youtube Tweaks" = "汎用 YouTube Tweak";
 "Gestalt File" = "Gestalt ファイル";
 "Get Info" = "情報を見る";
 "Get the needed hashes for Pocket Poster without the need of a PC." = "PC を使わずに Pocket Poster に必要なハッシュを取得します。";
@@ -354,7 +354,7 @@
 "Initialize System" = "システムをセットアップ";
 "Initialize VFS" = "VFS をセットアップ";
 "Inspiration." = "着想元。";
-"Inspired by Nugget's \"Show Hidden Icons on Home Screen\" tweak. Writes SBIconVisibility to GlobalPreferences. This may not take effect until SpringBoard's Application State DB is rebuilt." = "Nugget の「Show Hidden Icons on Home Screen」ツイークに着想を得ています。GlobalPreferences に SBIconVisibility を書き込みます。SpringBoard の Application State DB が再構築されるまで反映されない場合があります。";
+"Inspired by Nugget's \"Show Hidden Icons on Home Screen\" tweak. Writes SBIconVisibility to GlobalPreferences. This may not take effect until SpringBoard's Application State DB is rebuilt." = "Nugget の「Show Hidden Icons on Home Screen」Tweak に着想を得ています。GlobalPreferences に SBIconVisibility を書き込みます。SpringBoard の Application State DB が再構築されるまで反映されない場合があります。";
 "Installed Apps" = "インストール済み App";
 "Internal" = "内部";
 "Internal Features" = "内部機能";
@@ -567,7 +567,7 @@
 "Replace With Clipboard" = "クリップボードの内容で置換";
 "Repos" = "リポジトリ";
 "Reset all" = "すべてリセット";
-"Reset Tweaks" = "ツイークをリセット";
+"Reset Tweaks" = "Tweak をリセット";
 "Responsible for most things related to remotecall." = "RemoteCall 関連の大部分を担当しています。";
 "Respring" = "Respring";
 "Respring Method" = "Respring 方式";
@@ -586,7 +586,7 @@
 "Retry" = "再試行";
 "Retry Exploit" = "エクスプロイトを再試行";
 "Retrying exploit initialization" = "エクスプロイトの初期化を再試行中";
-"Risky Tweaks" = "危険なツイーク";
+"Risky Tweaks" = "危険な Tweak";
 "Run Exploit" = "エクスプロイトを実行";
 "Running kernel R/W self-test" = "カーネル R/W のセルフテストを実行中";
 "Running..." = "実行中...";
@@ -635,7 +635,7 @@
 "Software-Oriented Features" = "ソフトウェア関連機能";
 "Solarium Fallback - This will give all liquid glass elements a gray background.\n\nDisable Liquid Glass - This will actually disable liquid glass, reverting back to the iOS 18 UI, with some major visual bugs (especially in the Control Center)." = "Solarium Fallback - すべての Liquid Glass 要素の背景をグレーにします。\n\nLiquid Glass を無効化 - Liquid Glass を実際に無効化し、iOS 18 の UI に戻しますが、大きな表示崩れ (特にコントロールセンター) が発生します。";
 "Some custom fonts will not work for app icons and other stuff, some will not work at all. If you want them to work, patch your .ttf [here](https://neonmodder123.github.io/lara-font-patcher/)." = "一部のカスタムフォントは App アイコンなどに適用されず、まったく動作しないものもあります。動作させたい場合は、[こちら](https://neonmodder123.github.io/lara-font-patcher/)で .ttf にパッチを当ててください。";
-"something failed while applying tweaks" = "ツイークの適用中にエラーが発生しました";
+"something failed while applying tweaks" = "Tweak の適用中にエラーが発生しました";
 "Sort" = "並べ替え";
 "Sort A-Z" = "A-Z 順に並べ替え";
 "Sort Z-A" = "Z-A 順に並べ替え";
@@ -659,7 +659,7 @@
 "Subtype" = "サブタイプ";
 "Succeeded. Open the Pocket Poster app, open settings and tap Detect." = "成功しました。Pocket Poster App を開き、設定から「Detect」をタップしてください。";
 "Success!" = "成功しました！";
-"Successfully applied Liquid Glass Tweaks!" = "Liquid Glass ツイークを適用しました！";
+"Successfully applied Liquid Glass Tweaks!" = "Liquid Glass Tweak を適用しました！";
 "Successfully applied MobileGestalt!" = "MobileGestalt を適用しました！";
 "Suffix" = "サフィックス";
 "Symlink" = "シンボリックリンク";
@@ -685,7 +685,7 @@
 "This file manager is powered by vfs namecache lookups, not full directory enumeration. It may display inaccurate information." = "このファイルマネージャーは完全なディレクトリ列挙ではなく、VFS Namecache の参照で動作しています。不正確な情報が表示される場合があります。";
 "This file type isn't editable in the viewer." = "このファイル形式はビューアーでは編集できません。";
 "This is a notification!" = "これは通知です！";
-"This is a very dangerous tweak to use! If you use an alphanumeric passcode, DO NOT USE THIS TWEAK AT ALL! Please do not turn off \"Show Dock In Stage Manager\" or your device will BOOTLOOP when rotating to landscape! With these two things in mind, you may experience general instability, or other major issues such as app data randomly disappearing. But I guess some funny multitasking features that still make the device relatively unusable are cool? Whatever dude, I'm not here to tell you how to use your own device." = "これは非常に危険なツイークです！英数字のパスコードを使っている場合は、絶対にこのツイークを使わないでください！「ステージマネージャで Dock を表示」はオフにしないでください。オフにすると、横向きに回転したときにデバイスがブートループします！この 2 点に気をつけても、全体的に動作が不安定になったり、App データがランダムに消えたりといった重大な問題が起きる可能性があります。まあ、デバイスがほぼ使い物にならなくなっても、ちょっと面白いマルチタスク機能が使えるならクールなのかもしれませんね。お好きにどうぞ。あなたのデバイスの使い方に口を出すつもりはありません。";
+"This is a very dangerous tweak to use! If you use an alphanumeric passcode, DO NOT USE THIS TWEAK AT ALL! Please do not turn off \"Show Dock In Stage Manager\" or your device will BOOTLOOP when rotating to landscape! With these two things in mind, you may experience general instability, or other major issues such as app data randomly disappearing. But I guess some funny multitasking features that still make the device relatively unusable are cool? Whatever dude, I'm not here to tell you how to use your own device." = "これは非常に危険な Tweak です！英数字のパスコードを使っている場合は、絶対にこの Tweak を使わないでください！「ステージマネージャで Dock を表示」はオフにしないでください。オフにすると、横向きに回転したときにデバイスがブートループします！この 2 点に気をつけても、全体的に動作が不安定になったり、App データがランダムに消えたりといった重大な問題が起きる可能性があります。まあ、デバイスがほぼ使い物にならなくなっても、ちょっと面白いマルチタスク機能が使えるならクールなのかもしれませんね。お好きにどうぞ。あなたのデバイスの使い方に口を出すつもりはありません。";
 "This matches Nugget's \"Rebuild SpringBoard Application State DB\" option. It replaces SpringBoard's applicationState.db with an empty file so SpringBoard can rebuild it. You should reboot the device after applying. Respring may leave SpringBoard on a black screen. Rebuilding this DB can also reset some app/widget state, including widget configuration. Continue only if you accept that risk." = "これは Nugget の「Rebuild SpringBoard Application State DB」オプションと同じ処理です。SpringBoard の applicationState.db を空のファイルに置き換えて、SpringBoard に再構築させます。適用後はデバイスを再起動してください。Respring では SpringBoard が黒い画面のままになる場合があります。この DB を再構築すると、ウィジェットの設定を含む一部の App やウィジェットの状態もリセットされることがあります。このリスクを受け入れられる場合のみ続行してください。";
 "This stuff is risky! You may temporarily break your device, cause it to crash, or even bootloop. Dont say I didnt warn you." = "これらは危険です！デバイスが一時的に壊れたり、クラッシュしたり、ブートループすることさえあります。警告しなかったとは言わないでくださいね。";
 "This will delete all kernelcache data and remove saved offsets. You will have to refetch the data to use lara again." = "すべての kernelcache データを削除し、保存されたオフセットを消去します。lara を再び使うには、データを再取得する必要があります。";
@@ -694,8 +694,8 @@
 "To use UIKit Debug Overlay, double tap the status bar." = "UIKit Debug Overlay を使用するには、ステータスバーをダブルタップしてください。";
 "Toggle ASLR" = "ASLR を切り替え";
 "Tools" = "ツール";
-"Tweaks" = "ツイーク";
-"UI Tweaks" = "UI ツイーク";
+"Tweaks" = "Tweak";
+"UI Tweaks" = "UI Tweak";
 "UID (e.g. 501)" = "UID (例：501)";
 "UID:" = "UID：";
 "Unable to access selected file." = "選択したファイルにアクセスできません。";
@@ -717,7 +717,7 @@
 "UUID" = "UUID";
 "VarClean" = "VarClean";
 "Various bug fixes" = "各種バグ修正";
-"Various Cowabunga Tweaks" = "各種 Cowabunga ツイーク";
+"Various Cowabunga Tweaks" = "各種 Cowabunga Tweak";
 "Various remotecall-related improvements and features" = "RemoteCall 関連の各種改善と機能";
 "Version %@ (%@)" = "バージョン %@ (%@)";
 "VFS" = "VFS";
@@ -737,9 +737,9 @@
 "Cyanide Ports" = "Cyanide 移植機能";
 "Home / SpringBoard / Lock Screen" = "ホーム / SpringBoard / ロック画面";
 "Status / Theming / System" = "ステータス / テーマ / システム";
-"Tools & JS Tweaks" = "ツール & JS ツイーク";
+"Tools & JS Tweaks" = "ツール & JS Tweak";
 "Fluidity" = "Fluidity";
-"Cyanide Home Tweaks" = "Cyanide ホームツイーク";
+"Cyanide Home Tweaks" = "Cyanide ホーム Tweak";
 "Cyanide Status" = "Cyanide ステータス";
 "Cyanide Tools" = "Cyanide ツール";
 "Refresh profile" = "プロファイルを更新";
@@ -850,7 +850,7 @@
 "Bottom Left" = "左下";
 "Bottom Right" = "右下";
 "Browse Sources" = "ソースを参照";
-"Build a JS Tweak" = "JS ツイークを作成";
+"Build a JS Tweak" = "JS Tweak を作成";
 "CPU Usage" = "CPU 使用率";
 "Cache" = "キャッシュ";
 "Cache Cleaner" = "キャッシュクリーナー";
@@ -1003,7 +1003,7 @@
 "Gravity could not be applied. Check the log." = "Gravity を適用できませんでした。ログを確認してください。";
 "Gravity stopped; icon positions restored." = "Gravity を停止し、アイコンの位置を元に戻しました。";
 "Grid App Switcher enabled for this session." = "このセッションでグリッド App スイッチャーを有効にしました。";
-"Groups Notification Center notifications by app with a filter strip and coalesced expansion. This is a live loop that polls SpringBoard while lara stays in the foreground; leaving the app tears down lara's RemoteCall and stops the tweak. A respring also restores normal notifications." = "通知センターの通知を App ごとにグループ化し、フィルターバーと一括展開機能を追加します。lara がフォアグラウンドにある間、SpringBoard をポーリングするライブループで動作します。App から離れると lara の RemoteCall が切断され、ツイークが停止します。Respring でも通常の通知に戻ります。";
+"Groups Notification Center notifications by app with a filter strip and coalesced expansion. This is a live loop that polls SpringBoard while lara stays in the foreground; leaving the app tears down lara's RemoteCall and stops the tweak. A respring also restores normal notifications." = "通知センターの通知を App ごとにグループ化し、フィルターバーと一括展開機能を追加します。lara がフォアグラウンドにある間、SpringBoard をポーリングするライブループで動作します。App から離れると lara の RemoteCall が切断され、Tweak が停止します。Respring でも通常の通知に戻ります。";
 "Hidden Settings" = "隠し設定";
 "Hide" = "非表示";
 "Hide Automation Banners" = "オートメーションバナーを非表示";
@@ -1050,8 +1050,8 @@
 "Invalid coordinates." = "座標が無効です。";
 "Invalid property list; write aborted." = "プロパティリストが無効なため、書き込みを中止しました。";
 "JIT Enabler (Enhanced)" = "JIT Enabler (拡張)";
-"JavaScript Tweaks" = "JavaScript ツイーク";
-"JavaScript tweaks need an open SpringBoard RemoteCall session." = "JavaScript ツイークを使用するには、SpringBoard の RemoteCall セッションが開いている必要があります。";
+"JavaScript Tweaks" = "JavaScript Tweak";
+"JavaScript tweaks need an open SpringBoard RemoteCall session." = "JavaScript Tweak を使用するには、SpringBoard の RemoteCall セッションが開いている必要があります。";
 "Keep Alive (Enhanced)" = "Keep Alive (拡張)";
 "Kernel Access" = "カーネルアクセス";
 "Kernel R/W is not ready." = "カーネル R/W の準備ができていません。";
@@ -1127,8 +1127,8 @@
 "No pending changes. Queue packages from the Installer tab." = "保留中の変更はありません。「インストーラー」タブからパッケージをキューに追加してください。";
 "No repository sources are configured." = "リポジトリソースが設定されていません。";
 "No saved stock values yet. Apply once to capture them, or reboot/respring." = "保存済みの標準値がまだありません。一度適用して取得するか、再起動または Respring してください。";
-"No tweaks cached. Tap Refresh All Sources." = "キャッシュ済みのツイークがありません。「すべてのソースを更新」をタップしてください。";
-"No tweaks cached. Tap Refresh Source." = "キャッシュ済みのツイークがありません。「ソースを更新」をタップしてください。";
+"No tweaks cached. Tap Refresh All Sources." = "キャッシュ済みの Tweak がありません。「すべてのソースを更新」をタップしてください。";
+"No tweaks cached. Tap Refresh Source." = "キャッシュ済みの Tweak がありません。「ソースを更新」をタップしてください。";
 "None" = "なし";
 "Not Connected" = "未接続";
 "Not created" = "未作成";
@@ -1233,10 +1233,10 @@
 "RemoteCall Not Ready" = "RemoteCall 準備未完了";
 "RemoteCall is not initialized. Initialize SpringBoard RemoteCall first." = "RemoteCall がセットアップされていません。先に SpringBoard の RemoteCall をセットアップしてください。";
 "RemoteCall is not ready. Initialize it in QuickLoader or the main screen before running scripts." = "RemoteCall の準備ができていません。スクリプトを実行する前に、QuickLoader またはメイン画面でセットアップしてください。";
-"RemoteCall is not ready. Initialize it to execute JavaScript tweaks against SpringBoard." = "RemoteCall の準備ができていません。SpringBoard で JavaScript ツイークを実行するには、RemoteCall をセットアップしてください。";
+"RemoteCall is not ready. Initialize it to execute JavaScript tweaks against SpringBoard." = "RemoteCall の準備ができていません。SpringBoard で JavaScript Tweak を実行するには、RemoteCall をセットアップしてください。";
 "RemoteCall on SpringBoard is not ready." = "SpringBoard 上の RemoteCall の準備ができていません。";
 "RemoteCall ready" = "RemoteCall 準備完了";
-"RemoteCall-only port of the Gravity tweak: makes Home Screen icons fall and bounce with a physics animator. Keep lara in the foreground; Stop restores icon positions, respring also restores stock." = "Gravity ツイークの RemoteCall 専用移植版です。物理アニメーターでホーム画面のアイコンを落下させて弾ませます。lara をフォアグラウンドのままにしてください。「停止」でアイコンの位置が元に戻り、Respring でも標準状態に戻ります。";
+"RemoteCall-only port of the Gravity tweak: makes Home Screen icons fall and bounce with a physics animator. Keep lara in the foreground; Stop restores icon positions, respring also restores stock." = "Gravity Tweak の RemoteCall 専用移植版です。物理アニメーターでホーム画面のアイコンを落下させて弾ませます。lara をフォアグラウンドのままにしてください。「停止」でアイコンの位置が元に戻り、Respring でも標準状態に戻ります。";
 "Remove (Restore Stock)" = "削除 (標準に戻す)";
 "Remove All Installed Wallpapers" = "インストール済みの壁紙をすべて削除";
 "Remove China Restrictions (Experimental)" = "中国向け制限を解除 (実験的)";
@@ -1249,8 +1249,8 @@
 "Repair Layers" = "レイヤーを修復";
 "Replaces SpringBoard's switcherStyle implementation with the grid style. Applies to the current SpringBoard session; respring restores stock." = "SpringBoard の switcherStyle 実装をグリッドスタイルに置き換えます。現在の SpringBoard セッションに適用され、Respring すると標準状態に戻ります。";
 "Repo Sources" = "リポジトリソース";
-"Repo Tweak" = "リポジトリツイーク";
-"Repo tweak" = "リポジトリツイーク";
+"Repo Tweak" = "リポジトリ Tweak";
+"Repo tweak" = "リポジトリ Tweak";
 "RepoTweaks" = "RepoTweaks";
 "Repositories" = "リポジトリ";
 "Request sent; state did not change yet. Open Settings once and retry." = "リクエストを送信しましたが、状態がまだ変わっていません。「設定」を一度開いてから再試行してください。";
@@ -1293,7 +1293,7 @@
 "Restoring…" = "復元中…";
 "Resume" = "再開";
 "Retry Interval" = "再試行間隔";
-"Run Enabled Tweaks" = "有効化したツイークを実行";
+"Run Enabled Tweaks" = "有効化した Tweak を実行";
 "Run Once" = "1 回実行";
 "Run an apply, reset, or read to generate logs." = "ログを生成するには、適用・リセット・読み取りのいずれかを実行してください。";
 "Running" = "実行中";
@@ -1384,7 +1384,7 @@
 "Stop" = "停止";
 "Stop (Keep Cards)" = "停止 (カードを保持)";
 "Stop / Restore Wallpaper" = "停止 / 壁紙を復元";
-"Stop All Tweaks" = "すべてのツイークを停止";
+"Stop All Tweaks" = "すべての Tweak を停止";
 "Stop Overlay" = "オーバーレイを停止";
 "Stop Stage Strip" = "Stage Strip を停止";
 "Stop and Clean Up" = "停止してクリーンアップ";
@@ -1399,7 +1399,7 @@
 "Storage" = "ストレージ";
 "Strip slots: %d" = "ストリップスロット：%d";
 "Style Digits" = "数字のスタイル";
-"Successfully reset Liquid Glass Tweaks!" = "Liquid Glass ツイークをリセットしました！";
+"Successfully reset Liquid Glass Tweaks!" = "Liquid Glass Tweak をリセットしました！";
 "Summary" = "概要";
 "Supervised" = "監視対象";
 "Supervised by another organization; left alone." = "別の組織によって監視されているため、そのままにしました。";
@@ -1431,7 +1431,7 @@
 "These are pairing protocol generations, not Apple Watch model numbers. Respring or reboot after applying so the system reloads the values." = "これらは Apple Watch のモデル番号ではなく、ペアリングプロトコルの世代です。適用後、システムが値を再読み込みするよう Respring または再起動してください。";
 "These keys modify the MobileGestalt cache. A reboot is required. Keep a backup; enabling the iPadOS interface is risky and unsupported with an alphanumeric passcode." = "これらのキーは MobileGestalt キャッシュを変更します。再起動が必要です。バックアップを残しておいてください。iPadOS インターフェースの有効化にはリスクがあり、英数字パスコードではサポートされていません。";
 "This iOS version has no CarPlay Siri check. Nothing changed." = "この iOS バージョンには CarPlay の Siri チェックがありません。変更はありません。";
-"This tweak is no longer listed by its source." = "このツイークはすでにソースの一覧に掲載されていません。";
+"This tweak is no longer listed by its source." = "この Tweak はすでにソースの一覧に掲載されていません。";
 "Time Format" = "時刻の形式";
 "Today Traffic" = "今日の通信量";
 "Tool" = "ツール";
@@ -1498,7 +1498,7 @@
 "iPad Dock (App Library)" = "iPad Dock（App ライブラリ）";
 "iPad Dock enabled for this session." = "このセッションで iPad Dock を有効にしました。";
 "iPadOS Interface (Risky)" = "iPadOS インターフェース（リスクあり）";
-"lara already includes RemoteCall Customizer (Performance HUD, Debug Overlay, Upside Down), Wallet Card Art, 3-App Bypass, App Decrypt, JIT Enabler, VarClean, MobileGestalt and Font Overwrite. Those remain in the main Tweaks tab." = "lara にはすでに RemoteCall Customizer（Performance HUD、Debug Overlay、Upside Down）、Wallet Card Art、3-App Bypass、App Decrypt、JIT Enabler、VarClean、MobileGestalt、Font Overwrite が含まれています。これらはメインの「ツイーク」タブに残ります。";
+"lara already includes RemoteCall Customizer (Performance HUD, Debug Overlay, Upside Down), Wallet Card Art, 3-App Bypass, App Decrypt, JIT Enabler, VarClean, MobileGestalt and Font Overwrite. Those remain in the main Tweaks tab." = "lara にはすでに RemoteCall Customizer（Performance HUD、Debug Overlay、Upside Down）、Wallet Card Art、3-App Bypass、App Decrypt、JIT Enabler、VarClean、MobileGestalt、Font Overwrite が含まれています。これらはメインの「Tweak」タブに残ります。";
 "lara's built-in Keep Alive is currently enabled in Settings. Turn it off there if you only want this enhanced controller." = "現在、設定で lara 組み込みの Keep Alive が有効になっています。この拡張コントローラーだけを使いたい場合は、設定でオフにしてください。";
 "lara-f2 is distributed under GNU AGPL-3.0. Ported Cyanide feature logic/UI is AGPL-3.0 (kolbicz/Cyanide). Ported Fluidity animation-speed logic/UI is GPL-3.0 (RomashkaTea/Fluidity), based on Terminus (0xjohnny, ecc521, forcequit, htrowii, weezerOSINT, Zword, Alfie CG, opa334, wh1te4ever, Siguza as applicable). Full license texts are bundled in the app and repository (LICENSE, LICENSE_Cyanide_*.txt, LICENSE_Fluidity_GPL-3.0.txt)." = "lara-f2 は GNU AGPL-3.0 のもとで配布されています。Cyanide から移植した機能ロジック/UI は AGPL-3.0 (kolbicz/Cyanide) です。Fluidity から移植したアニメーション速度ロジック/UI は GPL-3.0 (RomashkaTea/Fluidity) で、Terminus (0xjohnny, ecc521, forcequit, htrowii, weezerOSINT, Zword, Alfie CG, opa334, wh1te4ever, Siguza、該当する範囲で) に基づいています。ライセンス全文は App およびリポジトリ (LICENSE, LICENSE_Cyanide_*.txt, LICENSE_Fluidity_GPL-3.0.txt) に同梱されています。";
 "• Update" = "・アップデート";
@@ -1518,7 +1518,7 @@
 "%lld daemon(s)" = "%lld 個のデーモン";
 "• %lld disabled" = "・ %lld 件無効";
 "• %lld pending" = "・ %lld 件保留中";
-"%lld tweak(s)" = "%lld 個のツイーク";
+"%lld tweak(s)" = "%lld 個の Tweak";
 "A key with that name already exists." = "その名前のキーはすでに存在します。";
 "A newer refresh of this source replaced this one." = "このソースのより新しい更新に置き換えられました。";
 "All configured sources failed to refresh." = "設定済みのすべてのソースの更新に失敗しました。";
@@ -1541,7 +1541,7 @@
 "Bookmark frequently used filesystem paths" = "よく使うファイルシステムのパスをブックマーク";
 "Bounce" = "反発";
 "Browse and select installed apps by bundle ID" = "インストール済み App をバンドル ID で参照・選択";
-"Build JavaScript Tweaks" = "JavaScript ツイークを作成";
+"Build JavaScript Tweaks" = "JavaScript Tweak を作成";
 "CC Module BG" = "コントロールセンターのモジュール背景";
 "Caches" = "キャッシュ";
 "Calculating... this can take a moment" = "計算中... しばらくお待ちください";
@@ -1588,7 +1588,7 @@
 "Custom" = "カスタム";
 "Cyanide / lara port" = "Cyanide / lara 移植";
 "Cyanide port" = "Cyanide 移植";
-"Cyanide tweak ports (AGPL-3.0)" = "Cyanide ツイーク移植 (AGPL-3.0)";
+"Cyanide tweak ports (AGPL-3.0)" = "Cyanide Tweak 移植 (AGPL-3.0)";
 "Cycle count" = "充放電回数";
 "Daemon Manager: VFS is not ready" = "Daemon Manager：VFS の準備ができていません";
 "Data" = "データ";
@@ -1596,7 +1596,7 @@
 "Decrypt installed app binaries" = "インストール済み App のバイナリを復号";
 "Delete blacklisted residue paths" = "ブラックリスト対象の残留パスを削除";
 "Deleted kernelcache from Documents" = "Documents から kernelcache を削除しました。";
-"Device capability tweaks" = "デバイス機能ツイーク";
+"Device capability tweaks" = "デバイス機能 Tweak";
 "Device, kernel, battery, storage, and app sizes" = "デバイス、カーネル、バッテリー、ストレージ、App サイズ";
 "Diagnostics" = "診断";
 "Directory no longer exists." = "ディレクトリはすでに存在しません。";
@@ -1607,8 +1607,8 @@
 "Dock Extra Right" = "Dock 追加余白 (右)";
 "Dock Icon Scale %" = "Dock アイコン倍率 %";
 "Dock icons" = "Dock アイコン";
-"Documentation for hosting a tweak repository" = "ツイークリポジトリをホストするためのドキュメント";
-"Documentation for writing JavaScript tweaks" = "JavaScript ツイークを作成するためのドキュメント";
+"Documentation for hosting a tweak repository" = "Tweak リポジトリをホストするためのドキュメント";
+"Documentation for writing JavaScript tweaks" = "JavaScript Tweak を作成するためのドキュメント";
 "Documents" = "Documents";
 "Done. All changes applied." = "完了しました。すべての変更が適用されました。";
 "Draws a dot wherever you touch the screen." = "画面をタッチした位置に点を描画します。";
@@ -1632,11 +1632,11 @@
 "Failed to read file." = "ファイルの読み込みに失敗しました。";
 "Failed to run. Check the log." = "実行できませんでした。ログを確認してください。";
 "Faulty glyph" = "不正なグリフ";
-"Fetches sanitized HTTPS tweak feeds, caches their scripts and parameters, and runs enabled tweaks in isolated JavaScriptCore contexts. Script execution uses lara's RemoteCall bridge." = "サニタイズされた HTTPS ツイークフィードを取得し、スクリプトとパラメータをキャッシュして、有効化したツイークを分離された JavaScriptCore コンテキストで実行します。スクリプトの実行には lara の RemoteCall ブリッジを使用します。";
+"Fetches sanitized HTTPS tweak feeds, caches their scripts and parameters, and runs enabled tweaks in isolated JavaScriptCore contexts. Script execution uses lara's RemoteCall bridge." = "サニタイズされた HTTPS Tweak フィードを取得し、スクリプトとパラメータをキャッシュして、有効化した Tweak を分離された JavaScriptCore コンテキストで実行します。スクリプトの実行には lara の RemoteCall ブリッジを使用します。";
 "File is empty or larger than 10 MB." = "ファイルが空か、10 MB を超えています。";
 "File type doesn't exist in table???" = "ファイルタイプがテーブルに存在しません???";
 "First Page Icons" = "1 ページ目のアイコン";
-"Fluidity animation speed tweak (GPL-3.0)" = "Fluidity アニメーション速度ツイーク (GPL-3.0)";
+"Fluidity animation speed tweak (GPL-3.0)" = "Fluidity アニメーション速度 Tweak (GPL-3.0)";
 "Format" = "形式";
 "Friction" = "摩擦";
 "GPS and everything that needs your location stops working." = "GPS や位置情報を必要とするすべての機能が動作しなくなります。";
@@ -1653,12 +1653,12 @@
 "Home bar file not found!" = "ホームバーのファイルが見つかりません！";
 "Home columns" = "ホーム画面の列数";
 "Home rows" = "ホーム画面の行数";
-"Host your JavaScript tweaks as an HTTPS JSON feed that lara users can add in the Sources screen. No server-side code needed — a GitHub Pages repo or any static file host works." = "JavaScript ツイークを HTTPS JSON フィードとしてホストすると、lara ユーザーがソース画面から追加できます。サーバー側のコードは不要で、GitHub Pages のリポジトリや任意の静的ファイルホストで動作します。";
+"Host your JavaScript tweaks as an HTTPS JSON feed that lara users can add in the Sources screen. No server-side code needed — a GitHub Pages repo or any static file host works." = "JavaScript Tweak を HTTPS JSON フィードとしてホストすると、lara ユーザーがソース画面から追加できます。サーバー側のコードは不要で、GitHub Pages のリポジトリや任意の静的ファイルホストで動作します。";
 "IPsec VPN" = "IPsec VPN";
 "Imported Theme" = "インポートしたテーマ";
 "Initializing" = "セットアップ中";
 "Initializing RemoteCall..." = "RemoteCall をセットアップ中...";
-"Install and run tweaks from HTTPS JSON sources" = "HTTPS JSON ソースからツイークをインストールして実行";
+"Install and run tweaks from HTTPS JSON sources" = "HTTPS JSON ソースから Tweak をインストールして実行";
 "Installed and started." = "インストールして開始しました。";
 "Invalid hex data." = "無効な 16 進数データです。";
 "Invalid integer." = "無効な整数です。";
@@ -1692,7 +1692,7 @@
 "Model" = "モデル";
 "Moderate" = "中度";
 "Monospaced" = "等幅";
-"Multiple Tweaks" = "複数のツイーク";
+"Multiple Tweaks" = "複数の Tweak";
 "Music Cloud Library" = "クラウドミュージックライブラリ";
 "Name" = "名前";
 "New Key" = "新規キー";
@@ -1785,7 +1785,7 @@
 "Robust silent-audio background keepalive" = "無音オーディオによる安定したバックグラウンド維持";
 "Root" = "ルート";
 "Run Script" = "スクリプトを実行";
-"Run local .js tweaks in JavaScriptCore" = "ローカルの .js ツイークを JavaScriptCore で実行";
+"Run local .js tweaks in JavaScriptCore" = "ローカルの .js Tweak を JavaScriptCore で実行";
 "SBIconVisibility enabled. If there is no visible effect, you may need to rebuild SpringBoard's Application State DB, then reboot the device." = "SBIconVisibility を有効にしました。見た目に変化がない場合は、SpringBoard の Application State DB を再構築してからデバイスを再起動してください。";
 "SBIconVisibility preference removed. If there is no visible effect, rebuild SpringBoard's Application State DB, then reboot the device." = "SBIconVisibility の設定を削除しました。見た目に変化がない場合は、SpringBoard の Application State DB を再構築してからデバイスを再起動してください。";
 "Sandbox escape" = "サンドボックスエスケープ";
@@ -1798,7 +1798,7 @@
 "Script is empty or invalid." = "スクリプトが空か、無効です。";
 "Searching from the Home Screen and in apps stops working." = "ホーム画面や App 内からの検索が機能しなくなります。";
 "Seed Compatibility Index" = "互換性インデックスの初期データを登録";
-"Set Up a Tweak Repository" = "ツイークリポジトリをセットアップ";
+"Set Up a Tweak Repository" = "Tweak リポジトリをセットアップ";
 "Set notification banner color" = "通知バナーの色を設定";
 "Setup Suggestions" = "セットアップの提案";
 "Sharing your cellular connection stops working." = "モバイルデータ通信の共有が使えなくなります。";
@@ -1814,7 +1814,7 @@
 "Spotlight" = "Spotlight";
 "Spotlight search, app search and Siri Suggestions stop working." = "Spotlight 検索、App 検索、Siri からの提案が使えなくなります。";
 "SpringBoard Preferences" = "SpringBoard 設定";
-"SpringBoard RemoteCall tweaks" = "SpringBoard RemoteCall ツイーク";
+"SpringBoard RemoteCall tweaks" = "SpringBoard RemoteCall の Tweak";
 "Springboard tool" = "SpringBoard ツール";
 "Start Axon Lite" = "Axon Lite を開始";
 "Stop Axon Lite" = "Axon Lite を停止";
@@ -1844,7 +1844,7 @@
 "This file is not a dictionary or array plist." = "このファイルは辞書または配列の plist ではありません。";
 "This iOS version has no CarPlay Siri check." = "この iOS バージョンには CarPlay の Siri チェックがありません。";
 "This legacy entry can only be enabled." = "このレガシー項目は有効にすることしかできません。";
-"This repo tweak needs a native bridge not present in lara." = "このリポジトリのツイークには、lara に含まれていないネイティブブリッジが必要です。";
+"This repo tweak needs a native bridge not present in lara." = "このリポジトリの Tweak には、lara に含まれていないネイティブブリッジが必要です。";
 "Timers" = "タイマー";
 "Tips" = "ヒント";
 "Toggle SBIconVisibility" = "SBIconVisibility を切り替え";
@@ -1867,7 +1867,7 @@
 "Up to date." = "最新です。";
 "Update check throttled" = "アップデート確認が制限されています";
 "Updated and restarted." = "アップデートして再起動しました。";
-"Updating Tweaks" = "ツイークをアップデート中";
+"Updating Tweaks" = "Tweak をアップデート中";
 "Usage Tracking" = "使用状況トラッキング";
 "Used" = "使用済み";
 "VFS is not ready. Initialize VFS first." = "VFS の準備ができていません。先に VFS をセットアップしてください。";
@@ -1881,6 +1881,6 @@
 "Wallet passes and Apple Pay stop working." = "ウォレットのパスと Apple Pay が使えなくなります。";
 "Watch Face Sync" = "文字盤の同期";
 "Write .js scripts that run inside SpringBoard through lara's RemoteCall bridge. Publish them as a source repo or load them locally with QuickLoader." = "lara の RemoteCall ブリッジを通じて SpringBoard 内で動作する .js スクリプトを作成します。ソースリポジトリとして公開するか、QuickLoader でローカルから読み込みます。";
-"Writing a Tweak" = "ツイークの作成";
+"Writing a Tweak" = "Tweak の作成";
 "iOS stops checking for and downloading updates. Same switch as OTA Updates." = "iOS がアップデートの確認とダウンロードを停止します。OTA アップデートと同じスイッチです。";
 "iOS stops lowering performance when the device gets warm." = "デバイスの温度が上がったときに、iOS がパフォーマンスを低下させなくなります。";
