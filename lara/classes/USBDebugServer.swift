@@ -1084,7 +1084,7 @@ final class USBDebugServer: ObservableObject {
     private func rcErrno(_ proc: RemoteCall) -> Int32 {
         let p = rcCallRaw(proc, "__error", [])
         guard p != 0 else { return 0 }
-        let v = proc.remoteRead64From(p)
+        let v = proc.remoteRead64(from: p)
         return Int32(bitPattern: UInt32(truncatingIfNeeded: v))
     }
 
@@ -1127,7 +1127,7 @@ final class USBDebugServer: ObservableObject {
             guard ok else {
                 return .failure(.init(status: 500, reason: "Error", message: "RC copy-out (remoteRead) failed"))
             }
-            result.append(local)
+            result.append(local, count: local.count)
             if n < Int64(want) { break }
         }
         return .success(result)
