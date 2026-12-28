@@ -12,6 +12,7 @@
 #import "CHInternal.h"
 #import <stdio.h>
 #import <stdlib.h>
+#import <string.h>
 #import <sys/sysctl.h>
 #import <sys/time.h>
 
@@ -216,11 +217,72 @@ static uint64_t floatingdock_create_controller(uint64_t iconController, uint64_t
 
     if (!r_responds(scene, "homeScreenController")) return 0;
     uint64_t homeScreenController = r_msg2(scene, "homeScreenController", 0, 0, 0, 0);
-    if (!r_is_objc_ptr(homeScreenController) ||
-        !r_responds(homeScreenController, "createFloatingDockControllerForWindowScene:")) {
+    if (!r_is_objc_ptr(homeScreenController)) return 0;
+
+    // iOS 26/27 create the controller through SBHomeScreenController. On iOS 27
+    // the helper checks the effective device class and returns nil on iPhone;
+    // fall back to the same initializer it uses, with the home screen
+    // controller as the context provider.
+    if (r_responds(homeScreenController, "createFloatingDockControllerIfSupportedForWindowScene:")) {
+        uint64_t controller = r_msg2_main(homeScreenController,
+                                          "createFloatingDockControllerIfSupportedForWindowScene:",
+                                          scene, 0, 0, 0);
+        if (r_is_objc_ptr(controller)) return controller;
+    }
+    if (r_responds(homeScreenController, "createFloatingDockControllerForWindowScene:")) {
+        uint64_t controller = r_msg2_main(homeScreenController,
+                                          "createFloatingDockControllerForWindowScene:",
+                                          scene, 0, 0, 0);
+        if (r_is_objc_ptr(controller)) return controller;
+    }
+
+    uint64_t controllerCls = r_class("SBFloatingDockController");
+    uint64_t applicationController = r_responds(homeScreenController, "applicationController")
+        ? r_msg2(homeScreenController, "applicationController", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(controllerCls) || !r_is_objc_ptr(applicationController)) return 0;
+    uint64_t alloc = r_msg2(controllerCls, "alloc", 0, 0, 0, 0);
+    if (!r_is_objc_ptr(alloc)) return 0;
+    const char *initSelector = "initWithWindowScene:homeScreenContextProvider:applicationController:";
+    if (!r_responds(alloc, initSelector)) {
+        r_msg2(alloc, "release", 0, 0, 0, 0);
         return 0;
     }
-    return r_msg2_main(homeScreenController, "createFloatingDockControllerForWindowScene:", scene, 0, 0, 0);
+    uint64_t controller = r_msg2_main(alloc, initSelector,
+                                      scene, homeScreenController, applicationController, 0);
+    if (!r_is_objc_ptr(controller)) {
+        r_msg2(alloc, "release", 0, 0, 0, 0);
+        return 0;
+    }
+
+    if (r_responds(homeScreenController, "_configureFloatingDockController:forWindowScene:")) {
+        (void)r_msg2_main(homeScreenController,
+                          "_configureFloatingDockController:forWindowScene:",
+                          controller, scene, 0, 0);
+    }
+    if (r_responds(homeScreenController, "updateHomeScreenTraitOverridesForWindowScene:")) {
+        (void)r_msg2_main(homeScreenController,
+                          "updateHomeScreenTraitOverridesForWindowScene:",
+                          scene, 0, 0, 0);
+    }
+    uint64_t controllers = r_responds(homeScreenController, "additionalFloatingDockControllers")
+        ? r_msg2(homeScreenController, "additionalFloatingDockControllers", 0, 0, 0, 0) : 0;
+    if (!r_is_objc_ptr(controllers)) {
+        uint64_t hashTableCls = r_class("NSHashTable");
+        uint64_t table = r_is_objc_ptr(hashTableCls) &&
+            r_responds(hashTableCls, "weakObjectsHashTable")
+            ? r_msg2(hashTableCls, "weakObjectsHashTable", 0, 0, 0, 0) : 0;
+        if (r_is_objc_ptr(table) &&
+            r_responds(homeScreenController, "setAdditionalFloatingDockControllers:")) {
+            r_msg2_main(homeScreenController, "setAdditionalFloatingDockControllers:",
+                        table, 0, 0, 0);
+            controllers = table;
+        }
+    }
+    if (r_is_objc_ptr(controllers) && r_responds(controllers, "addObject:")) {
+        (void)r_msg2_main(controllers, "addObject:", controller, 0, 0, 0);
+    }
+    ch_logf("[FLOATING-DOCK] created controller through the iOS 27 initializer\n");
+    return controller;
 }
 
 static uint64_t floatingdock_view_controller(uint64_t controller)
@@ -561,6 +623,66 @@ static void floatingdock_refresh_library_pod(uint64_t controller)
 
 static bool floatingdock_recover_session(void);
 
+// The active SpringBoard window scene. iOS 18+ exposes it through
+// UIApplication's window scene manager; iOS 27 no longer has the older
+// -[SBMainWorkspace mainWindowScene] accessor, which previous builds used.
+static uint64_t floatingdock_main_window_scene(const char **sourceOut)
+{
+    if (sourceOut) *sourceOut = "none";
+
+    uint64_t applicationCls = r_class("UIApplication");
+    uint64_t application = r_is_objc_ptr(applicationCls) &&
+        r_responds_main(applicationCls, "sharedApplication")
+        ? r_msg2_main(applicationCls, "sharedApplication", 0, 0, 0, 0) : 0;
+    uint64_t sceneManager = r_is_objc_ptr(application) &&
+        r_responds_main(application, "windowSceneManager")
+        ? r_msg2_main(application, "windowSceneManager", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(sceneManager) &&
+        r_responds_main(sceneManager, "embeddedDisplayWindowScene")) {
+        uint64_t scene = r_msg2_main(sceneManager, "embeddedDisplayWindowScene", 0, 0, 0, 0);
+        if (r_is_objc_ptr(scene)) {
+            if (sourceOut) *sourceOut = "windowSceneManager";
+            return scene;
+        }
+    }
+
+    uint64_t workspaceCls = r_class("SBMainWorkspace");
+    uint64_t workspace = r_is_objc_ptr(workspaceCls) &&
+        r_responds(workspaceCls, "sharedInstance")
+        ? r_msg2(workspaceCls, "sharedInstance", 0, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(workspace) && r_responds(workspace, "mainWindowScene")) {
+        uint64_t scene = r_msg2(workspace, "mainWindowScene", 0, 0, 0, 0);
+        if (r_is_objc_ptr(scene)) {
+            if (sourceOut) *sourceOut = "mainWindowScene";
+            return scene;
+        }
+    }
+    return 0;
+}
+
+static uint64_t floatingdock_scene_context(uint64_t scene, uint64_t *delegateOut)
+{
+    if (delegateOut) *delegateOut = 0;
+    if (!r_is_objc_ptr(scene)) return 0;
+
+    uint64_t sceneDelegate = r_responds(scene, "delegate")
+        ? r_msg2(scene, "delegate", 0, 0, 0, 0) : 0;
+    if (delegateOut) *delegateOut = sceneDelegate;
+    if (r_is_objc_ptr(sceneDelegate) && r_responds(sceneDelegate, "_sbWindowSceneContext")) {
+        uint64_t context = r_msg2(sceneDelegate, "_sbWindowSceneContext", 0, 0, 0, 0);
+        if (r_is_objc_ptr(context)) return context;
+    }
+    if (r_responds(scene, "_sbWindowSceneContext")) {
+        uint64_t context = r_msg2(scene, "_sbWindowSceneContext", 0, 0, 0, 0);
+        if (r_is_objc_ptr(context)) return context;
+    }
+    if (r_responds(scene, "windowSceneContext")) {
+        uint64_t context = r_msg2(scene, "windowSceneContext", 0, 0, 0, 0);
+        if (r_is_objc_ptr(context)) return context;
+    }
+    return 0;
+}
+
 bool ch_floatingdock_apply(void)
 {
     if (gFloatingDockApplied) return true;
@@ -587,17 +709,22 @@ bool ch_floatingdock_apply(void)
         return false;
     }
 
-    uint64_t workspace = r_msg2(workspaceCls, "sharedInstance", 0, 0, 0, 0);
-    uint64_t scene = r_is_objc_ptr(workspace) && r_responds(workspace, "mainWindowScene")
-        ? r_msg2(workspace, "mainWindowScene", 0, 0, 0, 0) : 0;
+    const char *sceneSource = "none";
+    uint64_t scene = floatingdock_main_window_scene(&sceneSource);
     uint64_t iconController = r_msg2(iconControllerCls, "sharedInstance", 0, 0, 0, 0);
-    uint64_t sceneDelegate = r_is_objc_ptr(scene) && r_responds(scene, "delegate")
-        ? r_msg2(scene, "delegate", 0, 0, 0, 0) : 0;
-    uint64_t sceneContext = r_is_objc_ptr(sceneDelegate) && r_responds(sceneDelegate, "_sbWindowSceneContext")
-        ? r_msg2(sceneDelegate, "_sbWindowSceneContext", 0, 0, 0, 0) : 0;
+    uint64_t sceneDelegate = 0;
+    uint64_t sceneContext = floatingdock_scene_context(scene, &sceneDelegate);
+    bool contextRespondsSetController = r_is_objc_ptr(sceneContext) &&
+        r_responds(sceneContext, "setFloatingDockController:");
 
-    if (!r_is_objc_ptr(workspace) || !r_is_objc_ptr(scene) || !r_is_objc_ptr(iconController) ||
-        !r_is_objc_ptr(sceneContext) || !r_responds(sceneContext, "setFloatingDockController:")) {
+    if (!r_is_objc_ptr(scene) || !r_is_objc_ptr(iconController) ||
+        !r_is_objc_ptr(sceneContext) || !contextRespondsSetController) {
+        ch_logf("[FLOATING-DOCK] scene probe source=%s scene=0x%llx(%d) iconController=0x%llx(%d) delegate=0x%llx(%d) sbWindowSceneContextSel=%d sceneContext=0x%llx(%d) setFloatingDockController=%d\n",
+                sceneSource, scene, r_is_objc_ptr(scene), iconController, r_is_objc_ptr(iconController),
+                sceneDelegate, r_is_objc_ptr(sceneDelegate),
+                r_is_objc_ptr(sceneDelegate) ? (r_responds(sceneDelegate, "_sbWindowSceneContext") ? 1 : 0) : 0,
+                sceneContext, r_is_objc_ptr(sceneContext),
+                contextRespondsSetController ? 1 : 0);
         ch_logf("[FLOATING-DOCK] Unsupported SpringBoard build: the active scene cannot host a Floating Dock controller. No changes were made.\n");
         return false;
     }
@@ -786,15 +913,9 @@ static bool floatingdock_recover_session(void)
         return false;
     }
 
-    uint64_t workspaceCls = r_class("SBMainWorkspace");
     uint64_t iconControllerCls = r_class("SBIconController");
-    uint64_t workspace = r_is_objc_ptr(workspaceCls) ? r_msg2(workspaceCls, "sharedInstance", 0, 0, 0, 0) : 0;
-    uint64_t scene = r_is_objc_ptr(workspace) && r_responds(workspace, "mainWindowScene")
-        ? r_msg2(workspace, "mainWindowScene", 0, 0, 0, 0) : 0;
-    uint64_t sceneDelegate = r_is_objc_ptr(scene) && r_responds(scene, "delegate")
-        ? r_msg2(scene, "delegate", 0, 0, 0, 0) : 0;
-    uint64_t sceneContext = r_is_objc_ptr(sceneDelegate) && r_responds(sceneDelegate, "_sbWindowSceneContext")
-        ? r_msg2(sceneDelegate, "_sbWindowSceneContext", 0, 0, 0, 0) : 0;
+    uint64_t scene = floatingdock_main_window_scene(NULL);
+    uint64_t sceneContext = floatingdock_scene_context(scene, NULL);
     uint64_t iconController = r_is_objc_ptr(iconControllerCls)
         ? r_msg2(iconControllerCls, "sharedInstance", 0, 0, 0, 0) : 0;
     uint64_t stockContainer = r_is_objc_ptr(iconController) ? floatingdock_stock_container(iconController) : 0;
