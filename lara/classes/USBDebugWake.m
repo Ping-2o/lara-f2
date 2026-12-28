@@ -11,6 +11,9 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 #import <xpc/xpc.h>
 #import <notify.h>
+#import <mach/mach.h>
+#import <stdint.h>
+#import <stdbool.h>
 
 // Private/exported JavaScriptCore symbols (present in the iOS SDK tbd, but not
 // declared in public headers): obtain a context's group and set a watchdog that
@@ -55,4 +58,22 @@ void lara_usdbg_xpc_wake(const char *service) {
 
 void lara_usdbg_notify_post(const char *name) {
     if (name) notify_post(name);
+}
+
+bool lara_usdbg_safe_mem_read(uint64_t addr, void *buf, uint64_t len) {
+    if (!buf || len == 0) return false;
+    mach_vm_size_t out = 0;
+    kern_return_t kr = mach_vm_read_overwrite(
+        mach_task_self(), (mach_vm_address_t)addr, (mach_vm_size_t)len,
+        (mach_vm_address_t)(uintptr_t)buf, &out);
+    return kr == KERN_SUCCESS && out == len;
+}
+
+bool lara_usdbg_safe_mem_write(uint64_t addr, const void *buf, uint64_t len) {
+    if (len == 0) return true;
+    if (!buf) return false;
+    kern_return_t kr = mach_vm_write(
+        mach_task_self(), (mach_vm_address_t)addr,
+        (vm_offset_t)(uintptr_t)buf, (mach_msg_type_number_t)len);
+    return kr == KERN_SUCCESS;
 }

@@ -68,6 +68,10 @@ final class USBDebugServer: ObservableObject {
                                                object: nil, queue: nil) { [weak self] _ in
             self?.destroyDaemonSession()
         }
+        NotificationCenter.default.addObserver(forName: UIApplication.willTerminateNotification,
+                                               object: nil, queue: nil) { [weak self] _ in
+            self?.destroyDaemonSessionsSerialized()
+        }
     }
 
     private func destroyDaemonSession() {
@@ -570,7 +574,8 @@ final class USBDebugServer: ObservableObject {
             }
             let rawTimeout = Double(query["timeout"] ?? "120") ?? 120
             let timeout = rawTimeout.isFinite ? min(max(rawTimeout, 1), 600) : 120
-            return runScript(code, timeout: timeout)
+            let keepRC = (query["keeprc"] == "1" || query["keeprc"] == "true")
+            return runScript(code, timeout: timeout, keepRC: keepRC)
 
         case ("POST", "/cmd"):
             guard let obj = try? JSONSerialization.jsonObject(with: req.body) as? [String: Any],
@@ -2039,15 +2044,23 @@ extension USBDebugServer {
         return usbJSON(["ok": true, "result": usbHex(ret)])
     }
 
-    private func scriptDlsym(_ name: String) -> String {
+    private func scriptDlsym(_ name: String, signed: Bool = false) -> String {
         let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
         guard let p = dlsym(rtldDefault, name) else { return usbJErr("symbol not found: \(name)") }
-        return usbJSON(["ok": true, "addr": usbHex(UInt64(UInt(bitPattern: p)))])
+        let raw = UInt64(UInt(bitPattern: p))
+        let out = signed ? raw : lara_profile_preserve_ptr(raw)
+        return usbJSON(["ok": true, "addr": usbHex(out)])
+    }
+
+    private func scriptStripPtr(_ ptrStr: String) -> String {
+        guard let raw = usbParseU64(ptrStr) else { return usbJErr("invalid pointer") }
+        return usbJSON(["ok": true, "addr": usbHex(lara_profile_preserve_ptr(raw))])
     }
 
     private func scriptCallNative(_ name: String, _ argsJSON: String) -> String {
         let rtldDefault = UnsafeMutableRawPointer(bitPattern: -2)
         guard let p = dlsym(rtldDefault, name) else { return usbJErr("symbol not found: \(name)") }
+        // Keep the raw (PAC-signed) host pointer for the swift function-pointer call.
         return scriptCallAddr(usbHex(UInt64(UInt(bitPattern: p))), argsJSON)
     }
 
@@ -2148,6 +2161,8 @@ extension USBDebugServer {
             kreadBuf: function(a, n) { return __unwrap(__kreadBuf(String(a), String(n))).data; },
             kwriteBuf: function(a, b64) { return __unwrap(__kwriteBuf(String(a), b64)); },
             dlsym: function(name) { return __unwrap(__dlsym(name)).addr; },
+            dlsymSigned: function(name) { return __unwrap(__dlsymSigned(name)).addr; },
+            stripPtr: function(ptr) { return __unwrap(__stripPtr(String(ptr))).addr; },
             callAddr: function(addr, args) {
                 var hx = []; (args || []).forEach(function(x) { hx.push(__hexArg(x)); });
                 return __unwrap(__callAddr(String(addr), JSON.stringify(hx))).result;
@@ -2166,9 +2181,12 @@ extension USBDebugServer {
         """#
     }
 
-    private func runScript(_ code: String, timeout: Double = 120) -> Response {
+    private func runScript(_ code: String, timeout: Double = 120, keepRC: Bool = false) -> Response {
         scriptLock.lock()
         defer { scriptLock.unlock() }
+        if !keepRC {
+            defer { destroyDaemonSessionsSerialized() }
+        }
         guard let ctx = JSContext() else {
             return .json(500, "Error", ["ok": false, "error": "failed to create JSContext"])
         }
@@ -2228,7 +2246,9 @@ extension USBDebugServer {
         let kwrite8: @convention(block) (String, String) -> String = { [weak self] a, v in self?.scriptKWrite(a, v, 8) ?? usbJErr("gone") }
         let kreadBuf: @convention(block) (String, String) -> String = { [weak self] a, n in self?.scriptKReadBuf(a, n) ?? usbJErr("gone") }
         let kwriteBuf: @convention(block) (String, String) -> String = { [weak self] a, b in self?.scriptKWriteBuf(a, b) ?? usbJErr("gone") }
-        let dlsymJS: @convention(block) (String) -> String = { [weak self] n in self?.scriptDlsym(n) ?? usbJErr("gone") }
+        let dlsymJS: @convention(block) (String) -> String = { [weak self] n in self?.scriptDlsym(n, signed: false) ?? usbJErr("gone") }
+        let dlsymSignedJS: @convention(block) (String) -> String = { [weak self] n in self?.scriptDlsym(n, signed: true) ?? usbJErr("gone") }
+        let stripPtrJS: @convention(block) (String) -> String = { [weak self] p in self?.scriptStripPtr(p) ?? usbJErr("gone") }
         let callAddr: @convention(block) (String, String) -> String = { [weak self] a, ar in self?.scriptCallAddr(a, ar) ?? usbJErr("gone") }
         let callNative: @convention(block) (String, String) -> String = { [weak self] n, ar in self?.scriptCallNative(n, ar) ?? usbJErr("gone") }
         let alloc: @convention(block) (String) -> String = { s in
@@ -2248,16 +2268,26 @@ extension USBDebugServer {
             return usbJErr("invalid pointer")
         }
         let memRead: @convention(block) (String, String) -> String = { p, nStr in
-            guard let a = usbParseU64(p), let raw = UnsafeRawPointer(bitPattern: UInt(a)) else { return usbJErr("invalid pointer") }
+            guard let a = usbParseU64(p) else { return usbJErr("invalid pointer") }
             guard let n = Int(nStr), n > 0, n <= 64 * 1024 * 1024 else { return usbJErr("invalid size") }
-            return usbJSON(["ok": true, "data": Data(bytes: raw, count: n).base64EncodedString()])
+            var data = Data(count: n)
+            let ok = data.withUnsafeMutableBytes { raw -> Bool in
+                guard let base = raw.baseAddress else { return false }
+                return lara_usdbg_safe_mem_read(a, base, UInt64(n))
+            }
+            guard ok else { return usbJErr("memory read failed (unmapped or unreadable)") }
+            return usbJSON(["ok": true, "data": data.base64EncodedString()])
         }
         let memWrite: @convention(block) (String, String) -> String = { p, b64 in
-            guard let a = usbParseU64(p), let raw = UnsafeMutableRawPointer(bitPattern: UInt(a)) else { return usbJErr("invalid pointer") }
+            guard let a = usbParseU64(p) else { return usbJErr("invalid pointer") }
             guard let d = Data(base64Encoded: b64) else { return usbJErr("invalid base64") }
+            var ok = true
             d.withUnsafeBytes { buf in
-                if let base = buf.baseAddress, d.count > 0 { memcpy(raw, base, d.count) }
+                if let base = buf.baseAddress, d.count > 0 {
+                    ok = lara_usdbg_safe_mem_write(a, base, UInt64(d.count))
+                }
             }
+            guard ok else { return usbJErr("memory write failed (unmapped or unwritable)") }
             return usbJSON(["ok": true, "written": d.count])
         }
         let sleepJS: @convention(block) (String) -> String = { msStr in
@@ -2311,6 +2341,8 @@ extension USBDebugServer {
         installJS("__kreadBuf", kreadBuf, in: ctx)
         installJS("__kwriteBuf", kwriteBuf, in: ctx)
         installJS("__dlsym", dlsymJS, in: ctx)
+        installJS("__dlsymSigned", dlsymSignedJS, in: ctx)
+        installJS("__stripPtr", stripPtrJS, in: ctx)
         installJS("__callAddr", callAddr, in: ctx)
         installJS("__callNative", callNative, in: ctx)
         installJS("__alloc", alloc, in: ctx)
