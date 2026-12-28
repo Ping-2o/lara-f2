@@ -245,6 +245,38 @@ struct lara: App {
                                                 }
                                                 return
                                             }
+                                            if rcok && CommandLine.arguments.contains("-lifetestdock") {
+                                                print("[lifetest] dock begin")
+                                                fflush(stdout)
+                                                DispatchQueue.main.async {
+                                                    CyanideHomeRuntime.runSpringBoard(mgr, name: "iPad Dock") {
+                                                        ch_floatingdock_apply()
+                                                    } completion: { applied in
+                                                        print("[lifetest] dock apply=\(applied ? 1 : 0)")
+                                                        fflush(stdout)
+                                                        guard applied else {
+                                                            mgr.teardownForLifecycle(reason: "lifetest-dock-done", reinitAfter: false, waitSeconds: 10)
+                                                            DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit(0) }
+                                                            return
+                                                        }
+                                                        CyanideHomeRuntime.runSpringBoard(mgr, name: "Relayout iPad Dock") {
+                                                            ch_floatingdock_relayout()
+                                                        } completion: { relaid in
+                                                            print("[lifetest] dock relayout=\(relaid ? 1 : 0)")
+                                                            fflush(stdout)
+                                                            CyanideHomeRuntime.runSpringBoard(mgr, name: "Clean Up iPad Dock") {
+                                                                ch_floatingdock_stop()
+                                                            } completion: { stopped in
+                                                                print("[lifetest] dock stop=\(stopped ? 1 : 0)")
+                                                                fflush(stdout)
+                                                                mgr.teardownForLifecycle(reason: "lifetest-dock-done", reinitAfter: false, waitSeconds: 10)
+                                                                DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit(0) }
+                                                            }
+                                                        }
+                                                    }
+                                                }
+                                                return
+                                            }
                                             if CommandLine.arguments.contains("-lifetestbgstat"), let proc = mgr.sbProc {
                                                 DispatchQueue.global(qos: .userInitiated).async {
                                                     let p = Unmanaged.passUnretained(proc).toOpaque()
