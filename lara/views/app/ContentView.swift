@@ -13,7 +13,9 @@ struct ContentView: View {
     @AppStorage("selectedMethod") private var selectedmethod: method = .hybrid
     @AppStorage("logsdisplaymode") private var selectedlogsdisplaymode: logsdisplaymode = .toolbar
     
+    @AppStorage("mteNoticeAcknowledged") private var mteNoticeAcknowledged: Bool = false
     @State private var showSettings: Bool = false
+    @State private var showMTENotice: Bool = false
     @State private var dlingkcache: Bool = false
     @State private var fetchingProfile: Bool = false
     
@@ -48,6 +50,18 @@ struct ContentView: View {
             }
             .sheet(isPresented: $showSettings) {
                 SettingsView()
+            }
+            .alert("MTE Hardware Detected", isPresented: $showMTENotice) {
+                Button("OK", role: .cancel) {
+                    mteNoticeAcknowledged = true
+                }
+            } message: {
+                Text("Your device has MTE (Memory Tagging Extensions). RemoteCall and tweaks that depend on it are unavailable — initializing RemoteCall will cause a kernel panic.\n\nWhat works: fonts, dirtyZero, 3-app bypass, file manager, GestaltHook.\n\nMTE-safe alternatives are being researched.")
+            }
+            .onChange(of: mgr.dsready) { ready in
+                if ready && !mteNoticeAcknowledged && (mgr.mteSafeMode || mgr.mteDegradedMode) {
+                    showMTENotice = true
+                }
             }
         }
         .onAppear {
@@ -316,9 +330,9 @@ struct ContentView: View {
                             }
                         }
                     })
-                    .disabled(!mgr.dsready || mgr.sceneTransitioning || isdebugged() || mgr.rcrunning || mgr.rcready)
+                    .disabled(!mgr.dsready || mgr.sceneTransitioning || isdebugged() || mgr.rcrunning || mgr.rcready || mgr.mteSafeMode || mgr.mteDegradedMode)
                 }
-                
+
                 // destroy remotecall
                 if mgr.rcready {
                     Button("Destroy Remotecall", action: {
@@ -341,10 +355,17 @@ struct ContentView: View {
                     if RemoteCall.isLiveContainerRuntime() && !RemoteCall.isLiveProcessRuntime() {
                         Text("RemoteCall needs a PAC-enabled LiveContainer launch context. The main exploit may still work when RemoteCall is unavailable.")
                     }
+                    if mgr.mteSafeMode || mgr.mteDegradedMode {
+                        Text("Unavailable on MTE hardware (A18/A19). Initializing RemoteCall will cause a kernel panic. MTE-safe alternatives are being researched.")
+                            .foregroundColor(.red)
+                            .fontWeight(.semibold)
+                    }
                     if isdebugged() {
                         Text("Not available when a debugger is attached.")
                     }
-                    Text("RemoteCall is relatively unstable and may not work properly.")
+                    if !mgr.mteSafeMode && !mgr.mteDegradedMode {
+                        Text("RemoteCall is relatively unstable and may not work properly.")
+                    }
                     if isIOS16() {
                         Text("iOS 16 tip: Open Control Center after tapping Initialize RemoteCall. This significantly improves the success rate and speed.")
                             .fontWeight(.semibold)
