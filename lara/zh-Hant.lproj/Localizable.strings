@@ -433,7 +433,7 @@
 "Metal HUD in All Apps" = "所有應用中的 Metal HUD";
 "MIG filter bypass" = "MIG 過濾器繞過";
 "MobileGestalt" = "MobileGestalt";
-"MobileGestalt is not vaild! Please restart the app." = "MobileGestalt 無效！請重新啟動應用。";
+"MobileGestalt is not valid! Please restart the app." = "MobileGestalt 無效！請重新啟動應用。";
 "Modifies launchd's disabled.plist via RemoteCall to prevent OTA update daemons from running. A reboot is required for changes to take effect." = "通過 RemoteCall 修改 launchd 的 disabled.plist 以阻止 OTA 更新常駐程式執行。更改需要重新啟動才能生效。";
 "Modify Offsets" = "修改偏移量";
 "Modifying MobileGestalt is INCREDIBLY DANGEROUS and may lead to your device getting bricked. Do NOT touch anything in here unless you are absoluetely sure you know what you are doing!" = "修改 MobileGestalt 極其危險，可能導致裝置變磚。除非你完全確定自己在做什麼，否則不要觸碰這裡的任何內容！";

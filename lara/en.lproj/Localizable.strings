@@ -433,7 +433,7 @@
 "Metal HUD in All Apps" = "Metal HUD in All Apps";
 "MIG filter bypass" = "MIG filter bypass";
 "MobileGestalt" = "MobileGestalt";
-"MobileGestalt is not vaild! Please restart the app." = "MobileGestalt is not vaild! Please restart the app.";
+"MobileGestalt is not valid! Please restart the app." = "MobileGestalt is not valid! Please restart the app.";
 "Modifies launchd's disabled.plist via RemoteCall to prevent OTA update daemons from running. A reboot is required for changes to take effect." = "Modifies launchd's disabled.plist via RemoteCall to prevent OTA update daemons from running. A reboot is required for changes to take effect.";
 "Modify Offsets" = "Modify Offsets";
 "Modifying MobileGestalt is INCREDIBLY DANGEROUS and may lead to your device getting bricked. Do NOT touch anything in here unless you are absoluetely sure you know what you are doing!" = "Modifying MobileGestalt is INCREDIBLY DANGEROUS and may lead to your device getting bricked. Do NOT touch anything in here unless you are absoluetely sure you know what you are doing!";
