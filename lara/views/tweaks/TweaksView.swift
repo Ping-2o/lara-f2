@@ -15,14 +15,44 @@ struct TweaksView: View {
         NavigationStack {
             List {
                 Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
-                    NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
-                        .disabled(!mgr.rcready)
+                    NavigationLink(destination: RemoteView(mgr: mgr)) {
+                        HStack {
+                            Text("RemoteCall Customizer")
+                            Spacer()
+                            if mgr.mteSafeMode || mgr.mteDegradedMode {
+                                Text(L("MTE N/A"))
+                                    .font(.caption2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.red)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.red.opacity(0.12))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                    .disabled(!mgr.rcready)
                     NavigationLink("Liquid Glass", destination: LiquidGlassView())
                         .disabled(!mgr.vfsready)
                     NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))
                         .disabled(!mgr.vfsready)
-                    NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
-                        .disabled(!mgr.rcready)
+                    NavigationLink(destination: FluidityTweakView(mgr: mgr)) {
+                        HStack {
+                            Text("Fluidity")
+                            Spacer()
+                            if mgr.mteSafeMode || mgr.mteDegradedMode {
+                                Text(L("MTE N/A"))
+                                    .font(.caption2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.red)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.red.opacity(0.12))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                    .disabled(!mgr.rcready)
                     NavigationLink(destination: CylinderTweaksView(mgr: mgr)) {
                         HStack {
                             Text(L("Cylinder"))
@@ -89,10 +119,40 @@ struct TweaksView: View {
                 }
                 
                 Section(header: HeaderLabel(text: "Cyanide Ports", icon: "shippingbox")) {
-                    NavigationLink("Home / SpringBoard / Lock Screen", destination: CyanideHomeTweaksView(mgr: mgr))
-                        .disabled(!mgr.dsready)
-                    NavigationLink("Status / Theming / System", destination: CyanideStatusHubView(mgr: mgr))
-                        .disabled(!mgr.dsready)
+                    NavigationLink(destination: CyanideHomeTweaksView(mgr: mgr)) {
+                        HStack {
+                            Text("Home / SpringBoard / Lock Screen")
+                            Spacer()
+                            if mgr.mteSafeMode || mgr.mteDegradedMode {
+                                Text(L("Needs RC"))
+                                    .font(.caption2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.orange)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.12))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                    .disabled(!mgr.dsready)
+                    NavigationLink(destination: CyanideStatusHubView(mgr: mgr)) {
+                        HStack {
+                            Text("Status / Theming / System")
+                            Spacer()
+                            if mgr.mteSafeMode || mgr.mteDegradedMode {
+                                Text(L("Needs RC"))
+                                    .font(.caption2)
+                                    .fontWeight(.semibold)
+                                    .foregroundColor(.orange)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Color.orange.opacity(0.12))
+                                    .clipShape(Capsule())
+                            }
+                        }
+                    }
+                    .disabled(!mgr.dsready)
                     NavigationLink("Tools & JS Tweaks", destination: CyanideToolsView())
                         .disabled(!mgr.dsready)
                 }

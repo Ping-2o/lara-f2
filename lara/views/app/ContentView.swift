@@ -313,7 +313,7 @@ struct ContentView: View {
                             }
                         }
                     })
-                    .disabled(!mgr.dsready || isdebugged() || mgr.rcrunning || mgr.rcready)
+                    .disabled(!mgr.dsready || isdebugged() || mgr.rcrunning || mgr.rcready || mgr.mteSafeMode || mgr.mteDegradedMode)
                 }
                 
                 // destroy remotecall
@@ -335,6 +335,11 @@ struct ContentView: View {
                     }
                     if isdebugged() {
                         Text("Not available when a debugger is attached.")
+                    }
+                    if mgr.mteSafeMode || mgr.mteDegradedMode {
+                        Text("RemoteCall is unavailable on MTE devices (A19/A19 Pro). ANE model loads cause kernel tag check faults that cannot be avoided from userspace.")
+                            .fontWeight(.semibold)
+                            .foregroundColor(.red)
                     }
                     Text("RemoteCall is relatively unstable and may not work properly.")
                     if isIOS16() {
