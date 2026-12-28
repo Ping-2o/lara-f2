@@ -136,8 +136,11 @@ final class USBDebugServer: ObservableObject {
         let state = ConnectionState()
         activeConnections[id] = state
         connection.stateUpdateHandler = { [weak self] newState in
-            if newState == .cancelled || newState == .failed {
+            switch newState {
+            case .cancelled, .failed(_):
                 self?.activeConnections.removeValue(forKey: id)
+            default:
+                break
             }
         }
         connection.start(queue: queue)
@@ -251,7 +254,7 @@ final class USBDebugServer: ObservableObject {
         let a = Array(supplied.utf8)
         let b = Array(expected.utf8)
         guard a.count == b.count, !a.isEmpty else { return false }
-        var diff = 0
+        var diff: UInt8 = 0
         for i in 0..<a.count { diff |= a[i] ^ b[i] }
         return diff == 0
     }
