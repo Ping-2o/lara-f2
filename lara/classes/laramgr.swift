@@ -74,6 +74,7 @@ final class laramgr: ObservableObject {
     private var lastProgressUI: Double = 0.0
     private var lastStatusUI: String = ""
     private var lastProgressDispatch: CFTimeInterval = 0.0
+    private var rcInitSeq: Int = 0
     @Published var hasOffsets: Bool = false
     @Published var dsrunning: Bool = false
     @Published var dsready: Bool = false
@@ -1330,14 +1331,38 @@ final class laramgr: ObservableObject {
         
         rcrunning = true
         rcLastError = nil
+        rcInitSeq += 1
+        let initSeq = rcInitSeq
         let generation = lifecycleGeneration
         let rcInitStart = CFAbsoluteTimeGetCurrent()
         logmsg("initializing remote call on \(process)...")
+        // Watchdog: UI must never stay "Running..." forever if a target/MTE
+        // wait stalls in RemoteCall init.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) { [weak self] in
+            guard let self else { return }
+            guard self.rcrunning && self.rcInitSeq == initSeq && !self.rcready else { return }
+            self.rcInitSeq += 1
+            self.rcrunning = false
+            self.rcLastError = "RemoteCall init timed out after 20s"
+            self.logmsg("remote call init timed out after 20s on \(process) (generation \(generation))")
+            completion?(false)
+        }
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let proc = RemoteCall(process: process, useMigFilterBypass: migbypass)
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                if self.rcInitSeq != initSeq {
+                    self.logmsg("remote call init finished after timeout/supersede; discarding")
+                    if let proc {
+                        self.cleanupQueue.async {
+                            let preserveTheme = !proc.isBroken && proc.isTargetAlive
+                            cy_clear_external_proc_if_matches(proc, preserveTheme)
+                            proc.destroy()
+                        }
+                    }
+                    return
+                }
                 if self.lifecycleGeneration != generation || self.lifecycleTeardownInFlight ||
                    self.backgroundSuspendInFlight || self.appInBackground {
                     self.logmsg("remote call init finished after lifecycle change; discarding")

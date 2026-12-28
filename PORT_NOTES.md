@@ -1866,3 +1866,20 @@ and legacy `terminus_backend` adapter are removed. Missing/invalid
 - Panic caveat: fast socket-resource-retaining resume panicked at 23:21:26
   (panic-full-2026-12-28-232126) and was reverted; final branch uses full
   stop/init resume.
+
+---
+
+# v2.0.1-terminus — wide-VA/MTE A19 Pro fixes (2.0.1 build 49)
+
+- Restored Terminus `KRWIsCanonicalKernelAddress` top-band check (accepts
+  42-bit `0xfffffd` physical-aperture aliases used by the socket page-table
+  walk) using profile tag mask; socket carrier now activates on wide-VA/MTE
+  instead of falling back to ANE-direct carriers.
+- Ported Cyanide-terminus H18 bulk freeze MTE fix (`KBULK FREEZE_POINTER`):
+  after freezing the primary cache, read the cache data pointer via the frozen
+  ack cache and restore the original tagged/static pointer before copyout.
+- Added 20 s RemoteCall init watchdog + sequence invalidation in laramgr so
+  Initialize RemoteCall can never hang the UI forever; fail-closed status.
+- Kept full `tr_fini`/`tr_init` background resume (fast socket-resource
+  resume remains reverted due to earlier panic).
+- 24A435 regression: lifetest/selftest/RemoteCall/NSBar/deinit PASS.
