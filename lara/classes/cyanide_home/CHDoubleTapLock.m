@@ -36,8 +36,7 @@ static bool ch_object_class_name(uint64_t obj, char *out, size_t outLen)
     uint64_t copy = r_dlsym_call(R_TIMEOUT, "strdup",
                                  remoteName, 0, 0, 0, 0, 0, 0, 0);
     if (!copy) return false;
-    bool readOK = ch_remote_read(copy, out, outLen - 1);
-    out[outLen - 1] = '\0';
+    bool readOK = ch_remote_read_cstr(copy, out, outLen);
     r_free(copy);
     return readOK && out[0] != '\0';
 }

@@ -85,6 +85,7 @@ uint64_t remote_read64(uint64_t src);
 bool remote_write(uint64_t dst, const void *src, uint64_t size);
 bool remote_write64(uint64_t dst, uint64_t val);
 bool remote_writeStr(uint64_t dst, const char *str);
+bool ch_remote_read_cstr(uint64_t src, char *out, size_t outLen);
 
 uint64_t do_remote_call_stable(int timeout, const char *name,
                                uint64_t x0, uint64_t x1, uint64_t x2, uint64_t x3,

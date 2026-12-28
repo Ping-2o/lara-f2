@@ -197,7 +197,7 @@ void ch_read_class_name(uint64_t obj, char *out, size_t outLen)
     if (!name) return;
     uint64_t heap = r_dlsym_call(R_TIMEOUT, "strdup", name, 0, 0, 0, 0, 0, 0, 0);
     if (!heap) return;
-    if (ch_remote_read(heap, out, outLen - 1)) out[outLen - 1] = '\0';
+    (void)ch_remote_read_cstr(heap, out, outLen);
     r_free(heap);
 }
 
@@ -267,7 +267,7 @@ bool ch_poke_bool_ivar(uint64_t obj, uint64_t cls, const char *name, bool value)
         : 0;
     char encoding[8] = {0};
     bool encodingOK = typesCopy &&
-        ch_remote_read(typesCopy, encoding, sizeof(encoding) - 1);
+        ch_remote_read_cstr(typesCopy, encoding, sizeof(encoding));
     r_free(typesCopy);
     if (!encodingOK ||
         (encoding[0] != 'B' && encoding[0] != 'c' && encoding[0] != 'C')) {

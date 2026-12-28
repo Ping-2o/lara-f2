@@ -328,9 +328,8 @@ static bool axn_object_class_name(uint64_t obj, char *out, size_t outLen)
 
     uint64_t heapName = r_dlsym_call(R_TIMEOUT, "strdup", name, 0, 0, 0, 0, 0, 0, 0);
     if (!heapName) return false;
-    bool ok = ch_remote_read(heapName, out, outLen - 1);
+    bool ok = ch_remote_read_cstr(heapName, out, outLen);
     r_free(heapName);
-    if (ok) out[outLen - 1] = '\0';
     return ok && out[0] != '\0';
 }
 
