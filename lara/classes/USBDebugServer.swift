@@ -681,19 +681,8 @@ final class USBDebugServer: ObservableObject {
 
     // MARK: - Kernel namecache listing / stat (read-only, no open())
 
-    private func handleListDir(_ target: String, limit: Int, headers: [String: String]) -> Response {
-        guard vfs_isready() else {
-            return .text(503, "Service Unavailable",
-                         "VFS not ready. Run Exploit, then Initialize System first.")
-        }
-        var ptr: UnsafeMutablePointer<vfs_entry_t>?
-        var count: Int32 = 0
-        let r = vfs_listdir(target, &ptr, &count)
-        guard r == 0, let entries = ptr else {
-            return .text(404, "Not Found", "vfs_listdir failed for \(target) (r=\(r))")
-        }
-        defer { vfs_freelisting(entries) }
-
+    private func vfsEntriesJSON(_ entries: UnsafeMutablePointer<vfs_entry_t>,
+                                _ count: Int32, _ limit: Int) -> [[String: Any]] {
         let kinds: [Int: String] = [0: "unknown", 1: "fifo", 2: "char", 4: "dir",
                                    6: "block", 8: "file", 10: "symlink", 12: "socket"]
         var out: [[String: Any]] = []
@@ -706,12 +695,77 @@ final class USBDebugServer: ObservableObject {
             let t = Int(e.d_type)
             out.append(["name": name, "type": t, "kind": kinds[t] ?? "unknown", "isDir": t == 4])
         }
-        return .json(200, "OK", [
-            "path": target,
-            "count": Int(count),
-            "truncated": Int(count) > limit,
-            "entries": out,
-        ], headers: headers)
+        return out
+    }
+
+    private func handleListDir(_ target: String, limit: Int, headers: [String: String]) -> Response {
+        guard vfs_isready() else {
+            return .text(503, "Service Unavailable",
+                         "VFS not ready. Run Exploit, then Initialize System first.")
+        }
+
+        // 1) SBX/FileManager listing: works for mobile-owned dirs after SBX escape,
+        //    where kernel namecache resolvepath often fails on deep components
+        //    (e.g. 'mobile' not in ncache under /private/var).
+        if let urls = try? FileManager.default.contentsOfDirectory(
+            at: URL(fileURLWithPath: target),
+            includingPropertiesForKeys: [.isDirectoryKey, .isSymbolicLinkKey],
+            options: []) {
+            var out: [[String: Any]] = []
+            for u in urls.prefix(limit) {
+                let vals = try? u.resourceValues(forKeys: [.isDirectoryKey, .isSymbolicLinkKey])
+                let isDir = vals?.isDirectory == true
+                let t = vals?.isSymbolicLink == true ? 10 : (isDir ? 4 : 8)
+                let kind = t == 10 ? "symlink" : (isDir ? "dir" : "file")
+                out.append(["name": u.lastPathComponent, "type": t, "kind": kind, "isDir": isDir])
+            }
+            return .json(200, "OK", [
+                "path": target,
+                "count": urls.count,
+                "truncated": urls.count > limit,
+                "source": "sbx-contentsOfDirectory",
+                "entries": out,
+            ], headers: headers)
+        }
+
+        // 2) Kernel namecache listing by path (vfs_listdir / resolvepath).
+        var ptr: UnsafeMutablePointer<vfs_entry_t>?
+        var count: Int32 = 0
+        var r = vfs_listdir(target, &ptr, &count)
+        if r == 0, let entries = ptr {
+            defer { vfs_freelisting(entries) }
+            let out = vfsEntriesJSON(entries, count, limit)
+            return .json(200, "OK", [
+                "path": target,
+                "count": Int(count),
+                "truncated": Int(count) > limit,
+                "source": "kernel-vfs_listdir",
+                "entries": out,
+            ], headers: headers)
+        }
+
+        // 3) Kernel listing by chdir-resolved vnode: bypasses the namecache
+        //    chain walk (and sandbox) for deep/sandbox-denied directories.
+        kernelStatLock.lock()
+        let dirV = vnodebychdir(target)
+        kernelStatLock.unlock()
+        if dirV != 0 && dirV != UInt64.max {
+            r = vfs_listdir_vnode(dirV, target, &ptr, &count)
+            if r == 0, let entries = ptr {
+                defer { vfs_freelisting(entries) }
+                let out = vfsEntriesJSON(entries, count, limit)
+                return .json(200, "OK", [
+                    "path": target,
+                    "count": Int(count),
+                    "truncated": Int(count) > limit,
+                    "source": "kernel-chdir-vnode",
+                    "entries": out,
+                ], headers: headers)
+            }
+        }
+
+        return .text(404, "Not Found",
+                     "listdir failed for \(target) (sbx contentsOfDirectory failed; vfs_listdir r=\(r))")
     }
 
     private func handleStat(_ target: String, headers: [String: String]) -> Response {
@@ -757,6 +811,8 @@ final class USBDebugServer: ObservableObject {
 
         if childV != 0 && childV != UInt64.max {
             info["kernelFound"] = true
+            let vs = vfs_vnodefilesize(childV)
+            if vs >= 0 { info["kernelSize"] = Int(vs) }
             let fsnode = vn_fsnode(childV)
             if fsnode != 0 && fsnode != UInt64.max {
                 info["uid"] = Int(apfs_getuid(fsnode))

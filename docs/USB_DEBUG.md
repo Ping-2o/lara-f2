@@ -102,8 +102,8 @@ via `iproxy`); "Allow LAN binding" switches to `0.0.0.0` and should be left off.
 | `GET /status` | `dsready`, `vfsready`, `sbxready`, `rcready`, `hasOffsets`, `vfs_isready`, `dangerMode`, `mutationsAllowed`, `twoStepConfirmation` |
 | `GET /danger` | all danger warnings, required flow, and endpoint risk levels |
 | `GET /logs?lines=N` | tail of app logs |
-| `GET /listdir?path=<abs>&limit=N` | **READ-ONLY**; kernel namecache listing (`vfs_listdir`) — no `open()`, so EPERM-denied entries still list by name/type |
-| `GET /stat?path=<abs>` | **READ-ONLY**; `stat()` attributes + kernel size (`vfs_filesize`) + APFS uid/gid/mode via namecache vnode (`vnodebychdir`/`vn_childvnode`/`vn_fsnode`/`apfs_get*`) — no `open()` |
+| `GET /listdir?path=<abs>&limit=N` | **READ-ONLY**; tries SBX `contentsOfDirectory`, then kernel namecache (`vfs_listdir`), then chdir-resolved kernel vnode (`vfs_listdir_vnode`) — response `source` says which; no `open()` of entries, so EPERM-denied dirs still list by name/type |
+| `GET /stat?path=<abs>` | **READ-ONLY**; `stat()` attributes + kernel size (`vfs_filesize`/`vfs_vnodefilesize`) + APFS uid/gid/mode via namecache vnode (`vnodebychdir`/`vn_childvnode`/`vn_fsnode`/`apfs_get*`) — no `open()` |
 | `GET /file?path=<abs>` | raw file bytes (+ `X-Lara-Danger` on sensitive paths) |
 | `PUT /file?path=<abs>` | **CRITICAL, two-step**; overwrite file (size constraint below) |
 | `GET /plist?path=<abs>` | plist as JSON |
