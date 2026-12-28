@@ -28,6 +28,18 @@ private func loadMutablePropertyListDictionary(from url: URL) throws -> NSMutabl
 
 private func clearImmutableForOverwriteIfNeeded(path: String) -> String? {
     let majorVersion = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+
+    if majorVersion >= 17 {
+        let fm = FileManager.default
+        if fm.isWritableFile(atPath: path) { return nil }
+        let r1 = path.withCString { apfs_own($0, 501, 501) }
+        let r2 = path.withCString { apfs_mod($0, UInt16(S_IFREG | 0o644)) }
+        if r1 != 0 || r2 != 0 {
+            return "apfs_own/apfs_mod failed: own=\(r1) mod=\(r2)"
+        }
+        return nil
+    }
+
     guard majorVersion == 16 else { return nil }
 
     let fm = FileManager.default
