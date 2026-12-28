@@ -1302,7 +1302,9 @@ final class laramgr: ObservableObject {
         logmsg("initializing remote call on \(process)...")
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            globallogger.setcrashsafe(true)
             let proc = RemoteCall(process: process, useMigFilterBypass: migbypass)
+            globallogger.setcrashsafe(false)
             DispatchQueue.main.async {
                 guard let self = self else { return }
                 if self.lifecycleGeneration != generation || self.lifecycleTeardownInFlight ||
