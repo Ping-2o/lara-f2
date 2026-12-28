@@ -13,6 +13,7 @@ import Network
 import Combine
 import Security
 import CryptoKit
+import UIKit
 import Darwin
 
 final class USBDebugServer: ObservableObject {
@@ -56,6 +57,28 @@ final class USBDebugServer: ObservableObject {
         var buffer = Data()
     }
 
+    private init() {
+        // Tear down the RemoteCall daemon session when the app leaves the foreground,
+        // so a synthetic thread is not left parked in remotemanagementd.
+        NotificationCenter.default.addObserver(forName: UIApplication.didEnterBackgroundNotification,
+                                               object: nil, queue: nil) { [weak self] _ in
+            self?.destroyDaemonSession()
+        }
+    }
+
+    private func destroyDaemonSession() {
+        rcSessionLock.lock()
+        let proc = rcDaemonProc
+        rcDaemonProc = nil
+        rcSessionLock.unlock()
+        if let proc {
+            DispatchQueue.global(qos: .utility).async {
+                proc.destroy()
+                print("[usbdebug] destroyed daemon RC session on background/stop")
+            }
+        }
+    }
+
     static func currentToken() -> String {
         let defaults = UserDefaults.standard
         if let existing = defaults.string(forKey: tokenKey), !existing.isEmpty {
@@ -93,10 +116,7 @@ final class USBDebugServer: ObservableObject {
         queue.async {
             self.listener?.cancel()
             self.listener = nil
-            for conn in self.activeConnections.values {
-                // handled by connection cancellation in state handler
-                _ = conn
-            }
+            self.destroyDaemonSession()
             DispatchQueue.main.async {
                 self.isRunning = false
             }
@@ -108,8 +128,17 @@ final class USBDebugServer: ObservableObject {
         let port = NWEndpoint.Port(rawValue: USBDebugServer.configuredPort()) ?? 4712
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
+        let allowLAN = USBDebugServer.allowLAN()
+        if !allowLAN {
+            params.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: port)
+        }
         do {
-            let listener = try NWListener(using: params, on: port)
+            let listener: NWListener
+            if allowLAN {
+                listener = try NWListener(using: params, on: port)
+            } else {
+                listener = try NWListener(using: params)
+            }
             self.listener = listener
             listener.stateUpdateHandler = { [weak self] state in
                 switch state {
@@ -158,6 +187,15 @@ final class USBDebugServer: ObservableObject {
             guard let self = self else { return }
             if let data = data, !data.isEmpty {
                 state.buffer.append(data)
+                if let headerEnd = state.buffer.range(of: Data("\r\n\r\n".utf8)),
+                   headerEnd.lowerBound > 65536 {
+                    self.sendAndClose(connection, status: "431 Request Header Fields Too Large")
+                    return
+                }
+                if state.buffer.count > 67_174_400 {
+                    self.sendAndClose(connection, status: "413 Payload Too Large")
+                    return
+                }
                 if let request = self.parseRequest(state.buffer) {
                     state.buffer.removeAll(keepingCapacity: true)
                     self.dispatch(request, on: connection)
@@ -170,6 +208,13 @@ final class USBDebugServer: ObservableObject {
             }
             self.receive(on: connection, state: state)
         }
+    }
+
+    private func sendAndClose(_ connection: NWConnection, status: String) {
+        let msg = "HTTP/1.1 \(status)\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+        connection.send(content: Data(msg.utf8), completion: .contentProcessed { _ in
+            connection.cancel()
+        })
     }
 
     private struct Request {
@@ -1099,14 +1144,14 @@ final class USBDebugServer: ObservableObject {
         let fd = Int64(bitPattern: rcCallRaw(proc, "open", [scratch, 0, 0]))
         guard fd >= 0 else {
             return .failure(.init(status: 403, reason: "Forbidden",
-                                  message: "RC open failed for \(path) errno=\(rcErrno(proc)) in \(proc.processName ?? "?")"))
+                                  message: "RC open failed for \(path) errno=[\(rcErrno(proc))] in \(proc.processName ?? "?")"))
         }
         defer { _ = rcCallRaw(proc, "close", [UInt64(bitPattern: fd)]) }
         let chunk = 65536
         let buf = rcCallRaw(proc, "mmap", [0, UInt64(chunk), 3, 0x1002, UInt64.max, 0])
         guard buf != 0 && buf != UInt64.max else {
             return .failure(.init(status: 500, reason: "Error",
-                                  message: "RC mmap failed errno=\(rcErrno(proc))"))
+                                  message: "RC mmap failed errno=[\(rcErrno(proc))]"))
         }
         defer { _ = rcCallRaw(proc, "munmap", [buf, UInt64(chunk)]) }
 
@@ -1116,7 +1161,7 @@ final class USBDebugServer: ObservableObject {
             let n = Int64(bitPattern: rcCallRaw(proc, "read", [UInt64(bitPattern: fd), buf, UInt64(want)]))
             if n < 0 {
                 return .failure(.init(status: 500, reason: "Error",
-                                      message: "RC read failed after \(result.count) bytes errno=\(rcErrno(proc))"))
+                                      message: "RC read failed after \(result.count) bytes errno=[\(rcErrno(proc))]"))
             }
             if n == 0 { break }
             var local = [UInt8](repeating: 0, count: Int(n))
@@ -1145,7 +1190,7 @@ final class USBDebugServer: ObservableObject {
         let fd = Int64(bitPattern: rcCallRaw(proc, "open", [scratch, 0x601, 420]))
         guard fd >= 0 else {
             return .failure(.init(status: 403, reason: "Forbidden",
-                                  message: "RC open-for-write failed for \(path) errno=\(rcErrno(proc))"))
+                                  message: "RC open-for-write failed for \(path) errno=[\(rcErrno(proc))]"))
         }
         defer { _ = rcCallRaw(proc, "close", [UInt64(bitPattern: fd)]) }
 
@@ -1153,7 +1198,7 @@ final class USBDebugServer: ObservableObject {
         let buf = rcCallRaw(proc, "mmap", [0, UInt64(allocSize), 3, 0x1002, UInt64.max, 0])
         guard buf != 0 && buf != UInt64.max else {
             return .failure(.init(status: 500, reason: "Error",
-                                  message: "RC mmap failed errno=\(rcErrno(proc))"))
+                                  message: "RC mmap failed errno=[\(rcErrno(proc))]"))
         }
         defer { _ = rcCallRaw(proc, "munmap", [buf, UInt64(allocSize)]) }
 
@@ -1181,7 +1226,7 @@ final class USBDebugServer: ObservableObject {
                                                 [UInt64(bitPattern: fd), buf + UInt64(written), UInt64(chunk)]))
             if n <= 0 {
                 return .failure(.init(status: 500, reason: "Error",
-                                      message: "RC write failed after \(written)/\(data.count) bytes errno=\(rcErrno(proc))"))
+                                      message: "RC write failed after \(written)/\(data.count) bytes errno=[\(rcErrno(proc))]"))
             }
             written += Int(n)
         }
@@ -1216,7 +1261,7 @@ final class USBDebugServer: ObservableObject {
             backup(target, original: orig)
             backupNote = "backed up \(orig.count) bytes"
         case .failure(let err):
-            if err.message.contains("errno=2") {
+            if err.message.contains("errno=[2]") {
                 backupNote = "no prior file (ENOENT); no backup"
             } else {
                 return .text(err.status, err.reason,
@@ -1255,7 +1300,7 @@ final class USBDebugServer: ObservableObject {
         }
         let r = Int64(bitPattern: rcCallRaw(proc, op, op == "mkdir" ? [scratch, 493] : [scratch]))
         guard r == 0 else {
-            return .text(500, "Error", "RC \(op) failed for \(target) errno=\(rcErrno(proc))")
+            return .text(500, "Error", "RC \(op) failed for \(target) errno=[\(rcErrno(proc))]")
         }
         return .text(200, "OK", "DANGER COMPLETED: RC \(op) \(target) inside \(procName)\n")
     }
@@ -1320,11 +1365,12 @@ final class USBDebugServer: ObservableObject {
         guard sig == SIGKILL || sig == SIGTERM || sig == SIGSTOP || sig == SIGCONT else {
             return .text(400, "Bad Request", "signal must be SIGKILL(9), SIGTERM(15), SIGSTOP(17) or SIGCONT(19)")
         }
-        let pid = "remotemanagementd".withCString { proc_find_by_name($0) }
-        guard pid != 0 else {
-            return .text(404, "Not Found", "remotemanagementd not found")
+        guard let proc = rcSession(process: "remotemanagementd") else {
+            return .text(409, "Conflict",
+                         "A live remotemanagementd RemoteCall session is required (POST /cmd rcinit_remotemanagementd) to learn its PID safely")
         }
-        let r = kill(Int32(pid), sig)
+        let pid = proc.pid
+        let r = kill(pid, sig)
         if r == 0 {
             return .json(200, "OK", ["ok": true, "pid": Int(pid), "signal": Int(sig)])
         }
