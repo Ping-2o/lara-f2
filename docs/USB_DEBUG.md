@@ -116,6 +116,46 @@ via `iproxy`); "Allow LAN binding" switches to `0.0.0.0` and should be left off.
 | `POST /rc/delete?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target `unlink` |
 | `POST /rc/mkdir?process=<…>&path=<abs>` | **CRITICAL, two-step**; in-target `mkdir` 0755 |
 | `POST /cmd` actions `rcinit_springboard`, `rcinit_remotemanagementd`, `rcgetpid_remotemanagementd`, `rcdestroy`, `signal_remotemanagementd` (`{"signal":9\|15\|17\|19}`) | **CRITICAL, two-step**; RemoteCall session lifecycle (SpringBoard first, then daemon) and POSIX signals to remotemanagementd |
+| `POST /script` (JS body or `?path=<abs>`) | **CRITICAL, two-step**; runs JavaScript inside lara with full capability bridge (see Scripting below) — updates via `/file` + `/script` need no rebuild |
+
+### Scripting (JavaScriptCore)
+
+`POST /script` runs JS in lara's process with the global `lara` object:
+
+```js
+// files (VFS/SBX/app container; root writes are same-size overwrite)
+lara.readFile(path) / lara.readFileBase64(path)
+lara.writeFile(path, text) / lara.writeFileBase64(path, b64)
+lara.listdir(path, limit) / lara.stat(path) / lara.diag() / lara.backups()
+// plists (mutable values, XML->binary fallback, padded overwrite, backup)
+lara.plistRead(path)
+lara.plistSet(path, "dot.key.path", value /* bool/int/string/object/array/null */)
+lara.plistRemove(path, "dot.key.path")
+// RemoteCall (process: "SpringBoard" | "remotemanagementd" | any init'd name)
+lara.rc.initSpringboard() / lara.rc.initDaemon() / lara.rc.initProcess(name, service?, framework?)
+lara.rc.readFile(process, path, max) / lara.rc.readBase64(...)
+lara.rc.writeFile(process, path, text) / lara.rc.writeBase64(...)  // backup+verify when readable
+lara.rc.delete(process, path) / lara.rc.mkdir(process, path)
+lara.rc.call(process, "symbolName", [arg1, arg2])  // ints/hex strings, up to 8 args -> hex result
+lara.rc.destroy()
+// kernel R/W
+lara.kread64/kread32/kread16/kread8(addrHex) -> hex string
+lara.kwrite64/kwrite32/kwrite16/kwrite8(addrHex, valueHex)
+lara.kreadBuf(addrHex, n) -> base64 / lara.kwriteBuf(addrHex, b64)
+// in-process native FFI (lara's address space)
+lara.dlsym(name) -> hex addr
+lara.callAddr(addrHex, args) / lara.callNative(name, args)  // integer/pointer ABI, up to 8 args
+lara.alloc(n) / lara.allocString(str) / lara.free(ptr) / lara.memRead(ptr,n) / lara.memWrite(ptr,b64)
+// misc
+lara.cmd(action, params)   // same actions as POST /cmd
+lara.sleep(ms); print(...)/console.log(...); lara.b64encode/decode(str)
+```
+
+- Addresses/values are hex strings (or numbers for small ints); use `BigInt("0x...")` in JS for arithmetic.
+- Scripts run with lara's full privileges: no per-write confirmation inside the script; the two-step
+  `Allow Dangerous Writes` + confirm gate at `POST /script` launch is the control point.
+- Keep scripts terminating; there is no execution timeout yet. `__logs`/print output is returned as `logs`.
+- CLI: `python3 tools/lara_usb.py --confirm --ack DANGER script local.js` (or `--code '...'` / `--path /private/.../Documents/script.js`).
 | `POST /plist?path=<abs>&op=set\|remove&key=<dot.path>&type=bool\|int\|string&value=...` | **CRITICAL, two-step**; targeted plist edit |
 | `POST /cmd` | **CRITICAL, two-step**; JSON `{"action":"run\|vfsinit\|sbxescape\|screentime_disable\|screentime_enable\|respring"}` |
 
