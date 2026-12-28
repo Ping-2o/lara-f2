@@ -12,7 +12,6 @@
 #import "CHInternal.h"
 #import <stdio.h>
 #import <stdlib.h>
-#import <string.h>
 #import <sys/sysctl.h>
 #import <sys/time.h>
 
@@ -378,7 +377,24 @@ static uint64_t floatingdock_stock_container(uint64_t iconController)
         dockListView = r_msg2_main(iconController, "dockListView", 0, 0, 0, 0);
     }
     if (!r_is_objc_ptr(dockListView) || !r_responds(dockListView, "superview")) return 0;
-    return r_msg2_main(dockListView, "superview", 0, 0, 0, 0);
+
+    // iOS 27 nests SBDockIconListView inside a plain UIView wrapper under
+    // SBDockView. Hide the SBDockView itself so its glass/background platter
+    // is hidden too, otherwise the stock Dock background remains visible
+    // underneath the iPad Floating Dock.
+    uint64_t dockViewCls = r_class("SBDockView");
+    uint64_t view = dockListView;
+    for (int depth = 0; depth < 5 && r_is_objc_ptr(view); depth++) {
+        if (!r_responds(view, "superview")) break;
+        view = r_msg2_main(view, "superview", 0, 0, 0, 0);
+        if (!r_is_objc_ptr(view)) break;
+        if (r_is_objc_ptr(dockViewCls) &&
+            r_msg2_main(view, "isKindOfClass:", dockViewCls, 0, 0, 0) != 0) {
+            return view;
+        }
+    }
+    return r_responds(dockListView, "superview")
+        ? r_msg2_main(dockListView, "superview", 0, 0, 0, 0) : 0;
 }
 
 static bool floatingdock_enable_library_pref(void)
@@ -690,6 +706,14 @@ bool ch_floatingdock_apply(void)
     // (and its saved "before" state) rather than capturing the iPad Dock
     // itself as the controller to go back to.
     if (floatingdock_recover_session()) {
+        // Ensure the current stock Dock container is hidden even when a
+        // session was saved by an older build whose container lookup landed
+        // on the inner wrapper below SBDockView.
+        if (r_is_objc_ptr(gFloatingDockStockContainer) &&
+            r_responds(gFloatingDockStockContainer, "setHidden:")) {
+            r_msg2_main(gFloatingDockStockContainer, "setHidden:", 1, 0, 0, 0);
+            r_msg2_main(gFloatingDockStockContainer, "setNeedsLayout", 0, 0, 0, 0);
+        }
         ch_logf("[FLOATING-DOCK] The iPad Dock is still active in SpringBoard.\n");
         return true;
     }
