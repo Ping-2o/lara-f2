@@ -757,7 +757,7 @@
 					"-lcompression",
 				);
 				MARKETING_VERSION = 1.1.0-larapizdaiosHotfix2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.roooot.lara;
+				PRODUCT_BUNDLE_IDENTIFIER = com.larapizdaios.laraiosSemiJail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
@@ -815,7 +815,7 @@
 					"-lcompression",
 				);
 				MARKETING_VERSION = 1.1.0-larapizdaiosHotfix2;
-				PRODUCT_BUNDLE_IDENTIFIER = com.roooot.lara;
+				PRODUCT_BUNDLE_IDENTIFIER = com.larapizdaios.laraiosSemiJail;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";

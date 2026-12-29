@@ -30,7 +30,7 @@ final class JSTweakEngine {
 
     init(label: String) {
         self.label = label
-        self.queue = DispatchQueue(label: "com.roooot.lara.jstweak.\(label)")
+        self.queue = DispatchQueue(label: "com.larapizdaios.laraiosSemiJail.jstweak.\(label)")
         self.logHandler = { message in
             laramgr.shared.logmsg("(js) \(message)")
         }

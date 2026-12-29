@@ -112,7 +112,7 @@ final class laramgr: ObservableObject {
     
     var sbProc: RemoteCall?
     var ytProc: RemoteCall?
-    private let cleanupQueue = DispatchQueue(label: "com.roooot.lara.cleanup")
+    private let cleanupQueue = DispatchQueue(label: "com.larapizdaios.laraiosSemiJail.cleanup")
     private let lifecycleLock = NSLock()
     private var _lifecycleGeneration: UInt64 = 0
     var lifecycleGeneration: UInt64 {

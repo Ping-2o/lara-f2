@@ -20,7 +20,7 @@ enum CyanideHomeRuntime {
     private static var didBootstrap = false
     /// Single serial executor for SpringBoard RemoteCall operations so direct
     /// SnowBoard Lite actions, Tweak Loader runs and Home tweaks never race.
-    private static let springBoardQueue = DispatchQueue(label: "com.roooot.lara.springboard-ops", qos: .userInitiated)
+    private static let springBoardQueue = DispatchQueue(label: "com.larapizdaios.laraiosSemiJail.springboard-ops", qos: .userInitiated)
 
     static func bootstrap() {
         if didBootstrap { return }
