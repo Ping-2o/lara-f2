@@ -8,6 +8,7 @@
 import SwiftUI
 import UniformTypeIdentifiers
 import Darwin
+import CoreLocation
 
 enum taboptions {
     case applying, tweaks, files, logs

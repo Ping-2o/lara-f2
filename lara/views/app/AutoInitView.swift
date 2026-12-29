@@ -9,6 +9,7 @@
 import SwiftUI
 import Combine
 import AppIntents
+import CoreLocation
 
 extension Notification.Name {
     static let laraAutoStartRequested = Notification.Name("laraAutoStartRequested")
