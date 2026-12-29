@@ -31,7 +31,10 @@ struct ContentView: View {
     @State private var selectedTemplate: String = DebTweakBuilder.templates.first?.id ?? "anitime"
     @State private var exportedDebs: [URL] = []
     @State private var importedDebs: [URL] = []
-    @AppStorage("enabledDebs") private var enabledDebsRaw: String = 
+    @AppStorage("enabledDebs") private var enabledDebsRaw: String = ""
+    @State private var showIPAImporter: Bool = false
+    @State private var importedIPAs: [URL] = []
+    @State private var ipaStatus: String = ""
     
     init() {
         globallogger.capture()
@@ -39,17 +42,68 @@ struct ContentView: View {
     
     var body: some View {
         NavigationStack {
-            List {
-                AlertsSection
-                KeepAliveSection
-                KRWSection
-                RCSection
-                ActionsSection
-                DebugSection
-                InlineLogsView()
-                DebBuilderSection
+            ZStack(alignment: .bottom) {
+                List {
+                    AlertsSection
+                    KeepAliveSection
+                    KRWSection
+                    RCSection
+                    ActionsSection
+                    TrollStoreLiteSection
+                    DebugSection
+                    InlineLogsView()
+                    DebBuilderSection
+                    Color.clear.frame(height: 90).listRowBackground(Color.clear)
+                }
+                .navigationTitle("laraiosSemiJail")
+
+                VStack(spacing: 10) {
+                    HStack(spacing: 12) {
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("laraiosSemiJail")
+                                .font(.headline)
+                            Text(locKeepAlive.running || kaenabled ? "Фон: работает" : "Фон: остановлен")
+                                .font(.caption2)
+                                .foregroundColor(locKeepAlive.running || kaenabled ? .green : .secondary)
+                        }
+                        Spacer()
+                        Button {
+                            showSettings.toggle()
+                        } label: {
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 18, weight: .semibold))
+                                .frame(width: 44, height: 44)
+                                .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+
+                        Button(role: .destructive) {
+                            mgr.safeExit()
+                        } label: {
+                            HStack(spacing: 8) {
+                                Image(systemName: "power")
+                                Text("Закрыть")
+                                    .fontWeight(.semibold)
+                            }
+                            .foregroundColor(.white)
+                            .padding(.horizontal, 16)
+                            .frame(height: 44)
+                            .background(Color.red.opacity(0.88), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 12)
+                    .background(.ultraThinMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 24, style: .continuous)
+                            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+                    )
+                    .shadow(color: .black.opacity(0.18), radius: 16, y: 6)
+                    .padding(.horizontal, 12)
+                    .padding(.bottom, 6)
+                }
             }
-            .navigationTitle("laraiosSemiJail")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -57,11 +111,6 @@ struct ContentView: View {
                     }) {
                         Image(systemName: "terminal")
                     }
-                }
-                Button(action: {
-                    showSettings.toggle()
-                }) {
-                    Image(systemName: "gear")
                 }
             }
             .sheet(isPresented: $showSettings) {
@@ -438,6 +487,86 @@ struct ContentView: View {
         }
     }
     
+    private func refreshIPAList() {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = docs.appendingPathComponent("ImportedIPAs", isDirectory: true)
+        let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        importedIPAs = files.filter { ["ipa","tipa"].contains($0.pathExtension.lowercased()) }.sorted { $0.lastPathComponent.lowercased() < $1.lastPathComponent.lowercased() }
+    }
+
+    private func importIPA(from src: URL) throws {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = docs.appendingPathComponent("ImportedIPAs", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent(src.lastPathComponent)
+        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        #if os(iOS) || os(macOS)
+        let scoped = src.startAccessingSecurityScopedResource()
+        defer { if scoped { src.stopAccessingSecurityScopedResource() } }
+        #endif
+        try fm.copyItem(at: src, to: dest)
+    }
+
+    private var TrollStoreLiteSection: some View {
+        Section {
+            Text("TrollStore Lite (эксперимент): менеджер IPA/TIPA файлов. Импортируй IPA, храни, делись/экспортируй. Полная установка как в оригинальном TrollStore требует отдельной системной уязвимости/инсталлятора — здесь безопасный менеджер и подготовка файлов.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+
+            Button {
+                showIPAImporter = true
+            } label: {
+                Label("Импортировать IPA/TIPA", systemImage: "square.and.arrow.down")
+            }
+            .fileImporter(isPresented: $showIPAImporter, allowedContentTypes: [UTType(filenameExtension: "ipa") ?? .data, UTType(filenameExtension: "tipa") ?? .data], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls):
+                    var n = 0
+                    for u in urls {
+                        do { try importIPA(from: u); n += 1 } catch { ipaStatus = "Ошибка: \(error.localizedDescription)" }
+                    }
+                    refreshIPAList()
+                    ipaStatus = "Импортировано IPA: \(n)"
+                case .failure(let err):
+                    ipaStatus = "Ошибка: \(err.localizedDescription)"
+                }
+            }
+
+            if importedIPAs.isEmpty {
+                Text("Пока нет импортированных IPA").font(.caption).foregroundColor(.secondary)
+            } else {
+                ForEach(importedIPAs, id: \.self) { url in
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(url.lastPathComponent).font(.footnote)
+                        HStack {
+                            ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+                            Spacer()
+                            Button(role: .destructive) {
+                                try? FileManager.default.removeItem(at: url)
+                                refreshIPAList()
+                            } label: {
+                                Label("Удалить", systemImage: "trash")
+                            }
+                        }
+                        .font(.caption)
+                    }
+                }
+            }
+
+            Button("Обновить список IPA") { refreshIPAList() }
+                .font(.caption)
+
+            if !ipaStatus.isEmpty {
+                Text(ipaStatus).font(.caption).foregroundColor(.secondary).textSelection(.enabled)
+            }
+        } header: {
+            HeaderLabel(text: "TrollStore Lite", icon: "shippingbox.circle")
+        }
+        .onAppear { refreshIPAList() }
+    }
+
     private func isDebEnabled(_ url: URL) -> Bool {
         enabledDebsRaw.split(separator: "|").map(String.init).contains(url.lastPathComponent)
     }
