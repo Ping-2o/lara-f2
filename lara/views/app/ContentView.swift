@@ -49,7 +49,7 @@ struct ContentView: View {
                 InlineLogsView()
                 DebBuilderSection
             }
-            .navigationTitle("larapizdaiosHotfix2")
+            .navigationTitle("laraiosSemiJail")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -121,10 +121,15 @@ struct ContentView: View {
                     Label("Запустить работу в фоне (геолокация)", systemImage: "location.fill")
                 }
             }
+            Button(role: .destructive) {
+                mgr.safeExit()
+            } label: {
+                Label("Безопасно закрыть lara (без свайпа)", systemImage: "power")
+            }
         } header: {
             HeaderLabel(text: "Фон / Keep Alive", icon: "location.fill")
         } footer: {
-            Text("Пока включено — larapizdaiosHotfix2 продолжает работать на домашнем экране и в блокировке, а возврат в приложение не зависает. Нажми «Стоп», чтобы остановить удержание.")
+            Text("Для работы в фоне включи Keep Alive. Когда нужно закрыть приложение — нажми «Безопасно закрыть lara» (это выключит фон и корректно закроет процесс). Не закрывай свайпом из многозадачности во время активного Keep Alive: iOS убивает процесс мгновенно (SIGKILL), и это может вызвать ребут.")
         }
     }
 

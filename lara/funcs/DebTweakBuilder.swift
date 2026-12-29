@@ -100,6 +100,21 @@ enum DebTweakBuilder {
 })();
 """
         )),
+        .init(id: "gravity_shake", name: "Gravity Shake Toggle", summary: "Встряхнул — вкл/выкл Gravity (шаблон)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.gravityshake", name: "Gravity Shake Toggle", version: "1.0.0", author: "larapizdaios",
+            summary: "Shake phone to toggle gravity effect (runtime dependent)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  let on = false;
+  function enable(){ if (typeof sileo_gravity_enable==='function') sileo_gravity_enable({mode:'shake',strength:1.0,bounce:0.35}); on=true; log('Gravity ON'); }
+  function disable(){ if (typeof sileo_gravity_disable==='function') sileo_gravity_disable(); on=false; log('Gravity OFF'); }
+  globalThis.on_shake = () => { if (on) disable(); else enable(); };
+  enable();
+  globalThis.on_cleanup = () => { try { disable(); } catch(e) {} };
+})();
+"""
+        )),
         .init(id: "iconorbit", name: "Floating Icon", summary: "Плавающая иконка/орбита", draft: LaraDebTweakDraft(
             packageID: "com.larapizdaios.tweak.iconorbit", name: "Floating Icon", version: "1.0.0", author: "larapizdaios",
             summary: "Floating/orbit icon effect",

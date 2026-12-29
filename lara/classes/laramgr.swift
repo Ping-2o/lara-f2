@@ -509,6 +509,22 @@ final class laramgr: ObservableObject {
         termSignalSource = src
     }
 
+    func safeExit() {
+        print("[lifecycle] safeExit requested")
+        fflush(stdout)
+        UserDefaults.standard.set(false, forKey: "keepAlive")
+        UserDefaults.standard.set(false, forKey: "locationKeepAlive")
+        DispatchQueue.main.async {
+            LaraLocationKeepAlive.shared.stopAll()
+        }
+        DispatchQueue.global(qos: .userInitiated).async {
+            self.terminateForLifecycle()
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) {
+                exit(0)
+            }
+        }
+    }
+
     func terminateForLifecycle() {
         sceneIsActive = false
         sceneResume.invalidate()
