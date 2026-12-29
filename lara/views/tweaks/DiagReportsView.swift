@@ -35,7 +35,7 @@ struct DiagReportsView: View {
                 }
                 .disabled(working || !mgr.sbxready)
             } footer: {
-                Text("Empties the system DiagnosticReports folders used by Settings → Privacy & Security → Analytics & Improvements → Analytics Logs. The folders themselves are kept and their ownership and modes are restored.")
+                Text("Empties the system CrashReporter, DiagnosticReports, Analytics, RTCReporting and analytics database logs. The folders themselves are kept and their ownership and modes are restored.")
             }
         }
         .navigationTitle("Diagnostic Reports")

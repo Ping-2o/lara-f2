@@ -1,7 +1,9 @@
 # Diagnostic Reports Cleaner
 
-`lara` can empty the system `DiagnosticReports` folders that back
-**Settings → Privacy & Security → Analytics & Improvements → Analytics Logs**.
+`lara` can empty the system `DiagnosticReports`, CrashReporter, Analytics,
+analytics database and RTCReporting folders that back
+**Settings → Privacy & Security → Analytics & Improvements → Analytics Logs**
+and the system diagnostic caches.
 
 On iOS 27 the directory
 
@@ -19,6 +21,13 @@ The cleaner temporarily adds a file extension owned by `lara` to the target's
 storage-class bucket, discovers the numeric storage-class id with
 `sandbox_check()`, deletes the folder contents, then restores every kernel
 field and bucket head it changed.
+
+`rtcreportingd` watches its log folder with a vnode path monitor and recreates
+an empty `RTCReporting_messageLog_*.txt` immediately after the active log is
+deleted. While clearing that folder the cleaner briefly removes write
+permission from `/private/var/mobile/Library/Logs/RTCReporting` so the refresh
+fails, then restores the original mode; the folder stays empty until a real
+new RTC event arrives.
 
 ## Requirements
 
