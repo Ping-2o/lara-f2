@@ -27,6 +27,11 @@ struct ContentView: View {
     @State private var debStatus: String = ""
     @State private var builtDebURL: URL? = nil
     @State private var showDebShare: Bool = false
+    @State private var showDebImporter: Bool = false
+    @State private var selectedTemplate: String = DebTweakBuilder.templates.first?.id ?? "anitime"
+    @State private var exportedDebs: [URL] = []
+    @State private var importedDebs: [URL] = []
+    @AppStorage("enabledDebs") private var enabledDebsRaw: String = 
     
     init() {
         globallogger.capture()
@@ -428,48 +433,137 @@ struct ContentView: View {
         }
     }
     
+    private func isDebEnabled(_ url: URL) -> Bool {
+        enabledDebsRaw.split(separator: "|").map(String.init).contains(url.lastPathComponent)
+    }
+    private func setDebEnabled(_ url: URL, enabled: Bool) {
+        var items = enabledDebsRaw.split(separator: "|").map(String.init).filter { !$0.isEmpty }
+        let name = url.lastPathComponent
+        items.removeAll { $0 == name }
+        if enabled { items.append(name) }
+        enabledDebsRaw = items.joined(separator: "|")
+    }
+    private func refreshDebLists() {
+        exportedDebs = DebTweakBuilder.exportedDebs()
+        importedDebs = DebTweakBuilder.importedDebs()
+    }
+
     private var DebBuilderSection: some View {
         Section {
-            Text("Создаёт .deb твик (Sileo-lite формат: manifest + main.js). Готовый файл сохраняется в Files → On My iPhone → larapizdaiosHotfix2 → ExportedDebs.")
+            Text("DEB-твики (Sileo-lite формат, iOS 26+). Можно импортировать готовый .deb, собрать из шаблона, включать/выключать в списке и делиться файлом. Применение JS-твиков внутри lara ограничено — .deb можно использовать в Sileo-lite/своём загрузчике.")
                 .font(.caption)
                 .foregroundColor(.secondary)
-            TextField("Package ID (com.author.tweak)", text: $debID)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            TextField("Название", text: $debName)
-            TextField("Версия (1.0.0)", text: $debVersion)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-            TextField("Автор", text: $debAuthor)
-            TextField("Описание", text: $debSummary)
-            VStack(alignment: .leading, spacing: 6) {
-                Text("JavaScript (main.js)")
-                    .font(.caption)
-                    .foregroundColor(.secondary)
-                TextEditor(text: $debJS)
-                    .font(.system(.footnote, design: .monospaced))
-                    .frame(minHeight: 140)
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+
+            Picker("Шаблон", selection: $selectedTemplate) {
+                ForEach(DebTweakBuilder.templates) { t in
+                    Text(t.name).tag(t.id)
+                }
             }
             Button {
-                let draft = LaraDebTweakDraft(packageID: debID, name: debName, version: debVersion, author: debAuthor, summary: debSummary, section: "Tweaks", activation: "action", background: "restore", jsCode: debJS)
-                do {
-                    let url = try DebTweakBuilder.build(draft)
-                    builtDebURL = url
-                    debStatus = "Готово: \(url.lastPathComponent)\nПуть: \(url.path)"
-                    showDebShare = true
-                } catch {
-                    builtDebURL = nil
-                    debStatus = "Ошибка: \(error.localizedDescription)"
+                if let t = DebTweakBuilder.templates.first(where: { $0.id == selectedTemplate }) {
+                    debID = t.draft.packageID; debName = t.draft.name; debVersion = t.draft.version
+                    debAuthor = t.draft.author; debSummary = t.draft.summary; debJS = t.draft.jsCode
+                    debStatus = "Шаблон загружен: \(t.name)"
                 }
             } label: {
-                Label("Создать .deb твик", systemImage: "shippingbox.fill")
+                Label("Загрузить шаблон в редактор", systemImage: "wand.and.stars")
             }
-            if let builtDebURL {
-                ShareLink(item: builtDebURL) {
-                    Label("Поделиться / Сохранить .deb", systemImage: "square.and.arrow.up")
+
+            DisclosureGroup("Редактор .deb") {
+                TextField("Package ID (com.author.tweak)", text: $debID)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Название", text: $debName)
+                TextField("Версия (1.0.0)", text: $debVersion)
+                    .textInputAutocapitalization(.never).autocorrectionDisabled()
+                TextField("Автор", text: $debAuthor)
+                TextField("Описание", text: $debSummary)
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("JavaScript (main.js)").font(.caption).foregroundColor(.secondary)
+                    TextEditor(text: $debJS)
+                        .font(.system(.footnote, design: .monospaced))
+                        .frame(minHeight: 140)
+                        .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+                }
+                Button {
+                    let draft = LaraDebTweakDraft(packageID: debID, name: debName, version: debVersion, author: debAuthor, summary: debSummary, section: "Tweaks", activation: "persistent", background: "persist", jsCode: debJS)
+                    do {
+                        let url = try DebTweakBuilder.build(draft)
+                        builtDebURL = url
+                        refreshDebLists()
+                        debStatus = "Готово: \(url.lastPathComponent)"
+                        showDebShare = true
+                    } catch {
+                        builtDebURL = nil
+                        debStatus = "Ошибка: \(error.localizedDescription)"
+                    }
+                } label: {
+                    Label("Создать .deb твик", systemImage: "shippingbox.fill")
                 }
             }
+
+            Button {
+                showDebImporter = true
+            } label: {
+                Label("Импортировать .deb", systemImage: "square.and.arrow.down")
+            }
+            .fileImporter(isPresented: $showDebImporter, allowedContentTypes: [UTType(filenameExtension: "deb") ?? .data], allowsMultipleSelection: true) { result in
+                switch result {
+                case .success(let urls):
+                    for u in urls {
+                        do { _ = try DebTweakBuilder.importDeb(from: u) } catch { debStatus = "Ошибка импорта: \(error.localizedDescription)" }
+                    }
+                    refreshDebLists()
+                    debStatus = "Импортировано: \(urls.count)"
+                case .failure(let err):
+                    debStatus = "Ошибка импорта: \(err.localizedDescription)"
+                }
+            }
+
+            if let builtDebURL {
+                ShareLink(item: builtDebURL) {
+                    Label("Поделиться последним .deb", systemImage: "square.and.arrow.up")
+                }
+            }
+
+            if !importedDebs.isEmpty {
+                Text("Импортированные").font(.caption).foregroundColor(.secondary)
+                ForEach(importedDebs, id: \.self) { url in
+                    HStack {
+                        Toggle(isOn: Binding(get: { isDebEnabled(url) }, set: { setDebEnabled(url, enabled: $0) })) {
+                            VStack(alignment: .leading) {
+                                Text(url.lastPathComponent).font(.footnote)
+                                Text(isDebEnabled(url) ? "Включён (для автозапуска/списка)" : "Выключен").font(.caption2).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+                        Button(role: .destructive) { DebTweakBuilder.deleteDeb(url); setDebEnabled(url, enabled: false); refreshDebLists() } label: { Label("Удалить", systemImage: "trash") }
+                    }
+                }
+            }
+
+            if !exportedDebs.isEmpty {
+                Text("Созданные").font(.caption).foregroundColor(.secondary)
+                ForEach(exportedDebs, id: \.self) { url in
+                    HStack {
+                        Toggle(isOn: Binding(get: { isDebEnabled(url) }, set: { setDebEnabled(url, enabled: $0) })) {
+                            VStack(alignment: .leading) {
+                                Text(url.lastPathComponent).font(.footnote)
+                                Text(isDebEnabled(url) ? "Включён (для автозапуска/списка)" : "Выключен").font(.caption2).foregroundColor(.secondary)
+                            }
+                        }
+                    }
+                    .contextMenu {
+                        ShareLink(item: url) { Label("Поделиться", systemImage: "square.and.arrow.up") }
+                        Button(role: .destructive) { DebTweakBuilder.deleteDeb(url); setDebEnabled(url, enabled: false); refreshDebLists() } label: { Label("Удалить", systemImage: "trash") }
+                    }
+                }
+            }
+
+            Button("Обновить список") { refreshDebLists() }
+                .font(.caption)
+
             if !debStatus.isEmpty {
                 Text(debStatus)
                     .font(.caption)
@@ -477,8 +571,9 @@ struct ContentView: View {
                     .textSelection(.enabled)
             }
         } header: {
-            HeaderLabel(text: "DEB Builder (твики)", icon: "shippingbox")
+            HeaderLabel(text: "Tweaks / DEB (Sileo-lite)", icon: "shippingbox")
         }
+        .onAppear { refreshDebLists() }
     }
 
     private var DebugSection: some View {

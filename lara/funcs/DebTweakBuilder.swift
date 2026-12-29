@@ -2,7 +2,7 @@
 //  DebTweakBuilder.swift
 //  lara
 //
-//  Simple local .deb builder for Sileo-lite compatible JavaScript tweaks.
+//  Simple local .deb builder/import manager for Sileo-lite compatible tweaks.
 //
 
 import Foundation
@@ -23,13 +23,142 @@ struct LaraDebTweakDraft {
 """
 }
 
+struct LaraDebTemplate: Identifiable {
+    let id: String
+    let name: String
+    let summary: String
+    let draft: LaraDebTweakDraft
+}
+
 enum DebTweakBuilder {
     enum BuildError: LocalizedError {
         case invalid(String)
-        var errorDescription: String? {
-            switch self { case .invalid(let m): return m }
-        }
+        var errorDescription: String? { if case .invalid(let m) = self { return m }; return "error" }
     }
+
+    static let templates: [LaraDebTemplate] = [
+        .init(id: "anitime", name: "AniTime", summary: "Анимированные часы/виджет времени (Sileo-lite bridge)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.anitime", name: "AniTime", version: "1.0.0", author: "larapizdaios",
+            summary: "AniTime-style lock/status time effect (Sileo-lite native bridge)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  const on = (globalThis.sileo_anitime_enable || globalThis.sileo_status_clock_enable);
+  const off = (globalThis.sileo_anitime_disable || globalThis.sileo_status_clock_disable);
+  if (typeof on === 'function') on({ style: 'anitime', enabled: true });
+  log('AniTime tweak applied');
+  globalThis.on_cleanup = () => { try { if (typeof off === 'function') off(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "cylinder", name: "Cylinder", summary: "Эффект прокрутки иконок (Cylinder-style)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.cylinder", name: "Cylinder", version: "1.0.0", author: "larapizdaios",
+            summary: "Cylinder-style icon scroll effect",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_icon_shapes_enable === 'function') { try { sileo_icon_shapes_enable({ effect: 'cylinder' }); } catch(e) {} }
+  log('Cylinder-style effect requested');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_icon_shapes_disable === 'function') sileo_icon_shapes_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "snow", name: "Snow", summary: "Снег на экране (SpringBoard)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.snow", name: "Snow", version: "1.0.0", author: "larapizdaios",
+            summary: "Snow overlay effect",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_snow_enable === 'function') sileo_snow_enable({ density: 1.0 });
+  else log('sileo_snow_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_snow_disable === 'function') sileo_snow_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "gravity", name: "Gravity", summary: "Иконки падают с физикой", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.gravity", name: "Gravity", version: "1.0.0", author: "larapizdaios",
+            summary: "Gravity icons effect",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_gravity_enable === 'function') sileo_gravity_enable({ mode: 'tilt', strength: 1.0, bounce: 0.35 });
+  else log('sileo_gravity_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_gravity_disable === 'function') sileo_gravity_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "iconorbit", name: "Floating Icon", summary: "Плавающая иконка/орбита", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.iconorbit", name: "Floating Icon", version: "1.0.0", author: "larapizdaios",
+            summary: "Floating/orbit icon effect",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_icon_orbit_enable === 'function') sileo_icon_orbit_enable({ enabled: true });
+  else log('sileo_icon_orbit_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_icon_orbit_disable === 'function') sileo_icon_orbit_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "iconshape", name: "Icon Shapes", summary: "Смена формы иконок", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.iconshapes", name: "Icon Shapes", version: "1.0.0", author: "larapizdaios",
+            summary: "Custom icon shapes",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_icon_shapes_enable === 'function') sileo_icon_shapes_enable({ shape: 'circle' });
+  else log('sileo_icon_shapes_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_icon_shapes_disable === 'function') sileo_icon_shapes_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "statusclock", name: "Status Bar Clock", summary: "Формат часов в статус-баре", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.statusclock", name: "Status Bar Clock", version: "1.0.0", author: "larapizdaios",
+            summary: "Custom status bar clock format",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_status_clock_enable === 'function') sileo_status_clock_enable({ format: 'HH:mm:ss', enabled: true });
+  else log('sileo_status_clock_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_status_clock_disable === 'function') sileo_status_clock_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "statuscolor", name: "Status Bar Colors", summary: "Цвета статус-бара", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.statusbarcolors", name: "Status Bar Colors", version: "1.0.0", author: "larapizdaios",
+            summary: "Status bar color customization",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_statusbar_colors_enable === 'function') sileo_statusbar_colors_enable({ enabled: true });
+  else log('sileo_statusbar_colors_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_statusbar_colors_disable === 'function') sileo_statusbar_colors_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "islandglow", name: "Dynamic Island Glow", summary: "Свечение Dynamic Island", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.islandglow", name: "Dynamic Island Glow", version: "1.0.0", author: "larapizdaios",
+            summary: "Dynamic Island glow effect",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_island_glow_enable === 'function') sileo_island_glow_enable({ enabled: true, color: '#7A5CFF' });
+  else log('sileo_island_glow_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_island_glow_disable === 'function') sileo_island_glow_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "hello", name: "Hello / Test", summary: "Тестовый твик (проверка логов)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.hello", name: "Hello Test", version: "1.0.0", author: "larapizdaios",
+            summary: "Simple test tweak",
+            activation: "action", background: "restore",
+            jsCode: """
+(() => {
+  log("Hello from larapizdaiosHotfix2! tweak is alive");
+  alert("Tweak works");
+})();
+"""
+        )),
+    ]
 
     static func sanitizeID(_ raw: String) -> String {
         let allowed = CharacterSet(charactersIn: "abcdefghijklmnopqrstuvwxyz0123456789+-.")
@@ -51,7 +180,6 @@ enum DebTweakBuilder {
         let activation = draft.activation == "persistent" ? "persistent" : "action"
         let background = draft.background == "persist" ? "persist" : "restore"
         guard !id.isEmpty else { throw BuildError.invalid("Package ID пустой") }
-        guard !version.contains("\n") else { throw BuildError.invalid("Version неверный") }
 
         let manifest: [String: Any] = [
             "schemaVersion": 1,
@@ -64,7 +192,7 @@ enum DebTweakBuilder {
             "activation": activation,
             "background": background,
             "entryPoint": "SileoLite/main.js",
-            "minIOS": "27.0",
+            "minIOS": "26.0",
             "architectures": ["iphoneos-arm64", "all"],
             "permissions": ["remote-call", "configuration"],
             "config": []
@@ -106,6 +234,41 @@ enum DebTweakBuilder {
         return file
     }
 
+    static func exportedDebs() -> [URL] {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = docs.appendingPathComponent("ExportedDebs", isDirectory: true)
+        let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: [.contentModificationDateKey], options: [.skipsHiddenFiles])) ?? []
+        return files.filter { $0.pathExtension.lowercased() == "deb" }.sorted { $0.lastPathComponent.lowercased() < $1.lastPathComponent.lowercased() }
+    }
+
+    static func importDeb(from src: URL) throws -> URL {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = docs.appendingPathComponent("ImportedDebs", isDirectory: true)
+        try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+        let dest = dir.appendingPathComponent(src.lastPathComponent)
+        if fm.fileExists(atPath: dest.path) { try fm.removeItem(at: dest) }
+        #if os(iOS) || os(macOS)
+        let scoped = src.startAccessingSecurityScopedResource()
+        defer { if scoped { src.stopAccessingSecurityScopedResource() } }
+        #endif
+        try fm.copyItem(at: src, to: dest)
+        return dest
+    }
+
+    static func importedDebs() -> [URL] {
+        let fm = FileManager.default
+        let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first!
+        let dir = docs.appendingPathComponent("ImportedDebs", isDirectory: true)
+        let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil, options: [.skipsHiddenFiles])) ?? []
+        return files.filter { $0.pathExtension.lowercased() == "deb" }.sorted { $0.lastPathComponent.lowercased() < $1.lastPathComponent.lowercased() }
+    }
+
+    static func deleteDeb(_ url: URL) {
+        try? FileManager.default.removeItem(at: url)
+    }
+
     private static func singleLine(_ value: String, _ label: String) -> String {
         return value.replacingOccurrences(of: "\n", with: " ").replacingOccurrences(of: "\r", with: " ").trimmingCharacters(in: .whitespacesAndNewlines)
     }
@@ -139,23 +302,21 @@ enum DebTweakBuilder {
             write(padded, at: at, len: len - 1)
             block[at + len - 1] = 0
         }
-        // split long names into prefix/name (simple case: put in name)
         let nameBytes = Array(name.utf8)
         guard nameBytes.count <= 100 else { throw BuildError.invalid("Имя файла слишком длинное: \(name)") }
         for i in 0..<nameBytes.count { block[i] = nameBytes[i] }
-        writeOct(0o644, at: 100, len: 8) // mode
-        writeOct(0, at: 108, len: 8)     // uid
-        writeOct(0, at: 116, len: 8)     // gid
-        writeOct(size, at: 124, len: 12) // size
-        writeOct(0, at: 136, len: 12)    // mtime
-        for i in 148..<156 { block[i] = 32 } // checksum field spaces
+        writeOct(0o644, at: 100, len: 8)
+        writeOct(0, at: 108, len: 8)
+        writeOct(0, at: 116, len: 8)
+        writeOct(size, at: 124, len: 12)
+        writeOct(0, at: 136, len: 12)
+        for i in 148..<156 { block[i] = 32 }
         block[156] = type.asciiValue ?? 48
         write("ustar", at: 257, len: 5)
         block[262] = 0
         write("00", at: 263, len: 2)
         write("root", at: 265, len: 32)
         write("wheel", at: 297, len: 32)
-        // checksum
         var sum = 0
         for b in block { sum += Int(b) }
         let c = String(sum, radix: 8)
@@ -171,9 +332,9 @@ enum DebTweakBuilder {
         for (name, data) in members {
             var header = ""
             header += name.padding(toLength: 16, withPad: " ", startingAt: 0)
-            header += "0".padding(toLength: 12, withPad: " ", startingAt: 0) // mtime
-            header += "0".padding(toLength: 6, withPad: " ", startingAt: 0)  // uid
-            header += "0".padding(toLength: 6, withPad: " ", startingAt: 0)  // gid
+            header += "0".padding(toLength: 12, withPad: " ", startingAt: 0)
+            header += "0".padding(toLength: 6, withPad: " ", startingAt: 0)
+            header += "0".padding(toLength: 6, withPad: " ", startingAt: 0)
             header += "100644".padding(toLength: 8, withPad: " ", startingAt: 0)
             header += String(data.count).padding(toLength: 10, withPad: " ", startingAt: 0)
             header += "`\n"

@@ -607,18 +607,16 @@ struct lara: App {
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .inactive:
-            // Always suspend RemoteCall/carrier before iOS can SIGKILL the app
-            // (swipe-kill / reboot). Leaving a modified Terminus/socket carrier
-            // queue armed across process death can kernel-panic the device.
-            // Audio/location keepalive keeps the PROCESS alive in background, but
-            // kernel carrier must be restored safely.
-            print("[lifecycle] scene inactive: suspending RemoteCall/carrier for safety")
+            // Do NOT suspend carrier/RemoteCall on inactive: it breaks Run Exploit/RC
+            // and makes the app freeze when returning. SIGKILL (swipe-kill) cannot be
+            // intercepted anyway; termination cleanup is handled in willTerminate/SIGTERM.
+            print("[lifecycle] scene inactive (no suspend)")
             fflush(stdout)
-            handlebg("inactive")
 
         case .background:
             print("[lifecycle] scene background")
             fflush(stdout)
+            mgr.appInBackground = true
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
 
         case .active:
@@ -635,6 +633,7 @@ struct lara: App {
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.capture() }
             iconthememgr.startPendingFixupIfPossible()
             if mgr.appInBackground || mgr.backgroundSuspendInFlight || mgr.lifecycleTeardownInFlight {
+                mgr.appInBackground = false
                 mgr.handleSceneBecameActive()
             }
 
