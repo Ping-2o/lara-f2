@@ -616,8 +616,16 @@ struct lara: App {
         case .background:
             print("[lifecycle] scene background")
             fflush(stdout)
-            mgr.appInBackground = true
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
+            let keepAliveOn = UserDefaults.standard.bool(forKey: "keepAlive") || UserDefaults.standard.bool(forKey: "locationKeepAlive") || LaraLocationKeepAlive.shared.running
+            if keepAliveOn {
+                // Keep running in background (user requested). No suspend.
+                mgr.appInBackground = true
+            } else {
+                // KeepAlive off: suspend RC/carrier safely to avoid stale-carrier panic on swipe-kill.
+                mgr.appInBackground = true
+                handlebg("background")
+            }
 
         case .active:
             print("[lifecycle] scene active")

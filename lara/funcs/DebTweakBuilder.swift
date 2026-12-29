@@ -63,6 +63,19 @@ enum DebTweakBuilder {
 })();
 """
         )),
+        .init(id: "ios15animations", name: "iOS 15 Animations", summary: "Анимации открытия/закрытия приложений как iOS 15", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.ios15animations", name: "iOS 15 App Animations", version: "1.0.0", author: "larapizdaios",
+            summary: "iOS 15 style app open/close animations (Sileo-lite bridge template)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  const fn = globalThis.sileo_app_animations_enable || globalThis.sileo_springboard_animations_enable;
+  if (typeof fn === 'function') fn({ style: 'ios15', open: true, close: true, speed: 1.0 });
+  else log('Animation bridge not available on this runtime');
+  globalThis.on_cleanup = () => { try { const off = globalThis.sileo_app_animations_disable || globalThis.sileo_springboard_animations_disable; if (typeof off==='function') off(); } catch(e) {} };
+})();
+"""
+        )),
         .init(id: "snow", name: "Snow", summary: "Снег на экране (SpringBoard)", draft: LaraDebTweakDraft(
             packageID: "com.larapizdaios.tweak.snow", name: "Snow", version: "1.0.0", author: "larapizdaios",
             summary: "Snow overlay effect",
@@ -111,6 +124,18 @@ enum DebTweakBuilder {
 })();
 """
         )),
+        .init(id: "iconshape_square", name: "Square Icons", summary: "Квадратные иконки (форма)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.iconsquare", name: "Square Icons", version: "1.0.0", author: "larapizdaios",
+            summary: "Square icon shape preset",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_icon_shapes_enable === 'function') sileo_icon_shapes_enable({ shape: 'square' });
+  else log('sileo_icon_shapes_enable not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_icon_shapes_disable === 'function') sileo_icon_shapes_disable(); } catch(e) {} };
+})();
+"""
+        )),
         .init(id: "statusclock", name: "Status Bar Clock", summary: "Формат часов в статус-баре", draft: LaraDebTweakDraft(
             packageID: "com.larapizdaios.tweak.statusclock", name: "Status Bar Clock", version: "1.0.0", author: "larapizdaios",
             summary: "Custom status bar clock format",
@@ -144,6 +169,114 @@ enum DebTweakBuilder {
   if (typeof sileo_island_glow_enable === 'function') sileo_island_glow_enable({ enabled: true, color: '#7A5CFF' });
   else log('sileo_island_glow_enable not available');
   globalThis.on_cleanup = () => { try { if (typeof sileo_island_glow_disable === 'function') sileo_island_glow_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "dockclear", name: "Clear Dock", summary: "Прозрачный док", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.cleardock", name: "Clear Dock", version: "1.0.0", author: "larapizdaios",
+            summary: "Clear/transparent dock style",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_dock_enable === 'function') sileo_dock_enable({ style: 'clear' });
+  else log('dock bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_dock_disable === 'function') sileo_dock_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "oldsettings", name: "Old Settings (iOS 18 style)", summary: "Шаблон твика для старого стиля Настроек", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.oldsettings", name: "Old Settings iOS 18", version: "1.0.0", author: "larapizdaios",
+            summary: "Old Settings style template (Sileo-lite/runtime dependent)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_settings_style_enable === 'function') sileo_settings_style_enable({ style: 'ios18' });
+  else log('Settings style bridge not available on this runtime');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_settings_style_disable === 'function') sileo_settings_style_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "settings_tweaks", name: "Settings Tweaks Panel", summary: "Шаблон панели твиков в Настройках", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.settingstweakspanel", name: "Settings Tweaks Panel", version: "1.0.0", author: "larapizdaios",
+            summary: "Adds tweaks panel concept (requires compatible runtime/bridge)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_settings_tweaks_enable === 'function') sileo_settings_tweaks_enable({ enabled: true });
+  else log('Settings tweaks panel bridge not available on this runtime');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_settings_tweaks_disable === 'function') sileo_settings_tweaks_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "hide_labels", name: "Hide Icon Labels", summary: "Скрыть подписи иконок", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.hidelabels", name: "Hide Icon Labels", version: "1.0.0", author: "larapizdaios",
+            summary: "Hide icon labels (bridge/runtime dependent)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_icon_labels_enable === 'function') sileo_icon_labels_enable({ hidden: true });
+  else log('Icon labels bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_icon_labels_disable === 'function') sileo_icon_labels_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "nobadge", name: "No Badges", summary: "Скрыть бейджи уведомлений", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.nobadges", name: "No Badges", version: "1.0.0", author: "larapizdaios",
+            summary: "Hide notification badges (bridge/runtime dependent)",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_badges_enable === 'function') sileo_badges_enable({ hidden: true });
+  else log('Badges bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_badges_disable === 'function') sileo_badges_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "speed_anim", name: "Fast Animations", summary: "Быстрые анимации интерфейса", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.fastanimations", name: "Fast Animations", version: "1.0.0", author: "larapizdaios",
+            summary: "Speed up UI animations",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_animation_speed_enable === 'function') sileo_animation_speed_enable({ speed: 0.6 });
+  else log('Animation speed bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_animation_speed_disable === 'function') sileo_animation_speed_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "slowmo_anim", name: "Slow Motion Animations", summary: "Медленные анимации (для красоты)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.slowanimations", name: "Slow Motion Animations", version: "1.0.0", author: "larapizdaios",
+            summary: "Slow down UI animations",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_animation_speed_enable === 'function') sileo_animation_speed_enable({ speed: 1.6 });
+  else log('Animation speed bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_animation_speed_disable === 'function') sileo_animation_speed_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "controlcenter_blur", name: "Control Center Blur", summary: "Эффект blur для Control Center", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.ccblur", name: "Control Center Blur", version: "1.0.0", author: "larapizdaios",
+            summary: "Control Center blur effect",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_blur_enable === 'function') sileo_blur_enable({ target: 'controlcenter', enabled: true });
+  else log('Blur bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_blur_disable === 'function') sileo_blur_disable(); } catch(e) {} };
+})();
+"""
+        )),
+        .init(id: "custom_wallpaper_anim", name: "Wallpaper Animation", summary: "Анимация обоев (шаблон)", draft: LaraDebTweakDraft(
+            packageID: "com.larapizdaios.tweak.wallpaperanim", name: "Wallpaper Animation", version: "1.0.0", author: "larapizdaios",
+            summary: "Wallpaper animation template",
+            activation: "persistent", background: "persist",
+            jsCode: """
+(() => {
+  if (typeof sileo_wallpaper_anim_enable === 'function') sileo_wallpaper_anim_enable({ enabled: true });
+  else log('Wallpaper animation bridge not available');
+  globalThis.on_cleanup = () => { try { if (typeof sileo_wallpaper_anim_disable === 'function') sileo_wallpaper_anim_disable(); } catch(e) {} };
 })();
 """
         )),

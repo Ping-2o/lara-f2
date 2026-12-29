@@ -450,9 +450,14 @@ struct ContentView: View {
 
     private var DebBuilderSection: some View {
         Section {
-            Text("DEB-твики (Sileo-lite формат, iOS 26+). Можно импортировать готовый .deb, собрать из шаблона, включать/выключать в списке и делиться файлом. Применение JS-твиков внутри lara ограничено — .deb можно использовать в Sileo-lite/своём загрузчике.")
+            Text("DEB-твики (Sileo-lite формат, iOS 26+). Можно импортировать готовый .deb, собрать из шаблона, включать/выключать в списке и делиться файлом. Применение JS-твиков внутри lara ограничено — .deb можно использовать в Sileo-lite/совместимом загрузчике.")
                 .font(.caption)
                 .foregroundColor(.secondary)
+            DisclosureGroup("Как создать свой твик (инструкция)") {
+                Text("1) Выбери шаблон и нажми «Загрузить шаблон в редактор».\n2) Измени Package ID (уникальный, например com.yourname.tweak), название, версию, описание.\n3) В поле JavaScript напиши код твика (main.js). Для Sileo-lite bridge используй функции вида sileo_*_enable/disable (см. шаблоны).\n4) Нажми «Создать .deb твик» — файл попадёт в ExportedDebs (Files → On My iPhone → larapizdaiosHotfix2 → ExportedDebs).\n5) Можно нажать «Поделиться» или «Импортировать .deb».\n6) Переключатель рядом с твиком включает/выключает его в списке (для твоего управления/автозапуска).\n\nВажно: системные твики iOS (Настройки/анимации/иконки) реально применяются только через совместимый runtime (Sileo-lite/bridge) на поддерживаемом устройстве.")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
 
             Picker("Шаблон", selection: $selectedTemplate) {
                 ForEach(DebTweakBuilder.templates) { t in
