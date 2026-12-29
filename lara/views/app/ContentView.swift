@@ -17,6 +17,16 @@ struct ContentView: View {
     @State private var showSettings: Bool = false
     @State private var dlingkcache: Bool = false
     @State private var fetchingProfile: Bool = false
+
+    @State private var debID: String = "com.larapizdaios.tweak.demo"
+    @State private var debName: String = "My Tweak"
+    @State private var debVersion: String = "1.0.0"
+    @State private var debAuthor: String = "larapizdaios"
+    @State private var debSummary: String = "Simple Sileo-lite JavaScript tweak"
+    @State private var debJS: String = "(() => {\n  log(\"Hello from larapizdaiosHotfix2 tweak!\");\n})();\n"
+    @State private var debStatus: String = ""
+    @State private var builtDebURL: URL? = nil
+    @State private var showDebShare: Bool = false
     
     init() {
         globallogger.capture()
@@ -32,6 +42,7 @@ struct ContentView: View {
                 ActionsSection
                 DebugSection
                 InlineLogsView()
+                DebBuilderSection
             }
             .navigationTitle("larapizdaiosHotfix2")
             .toolbar {
@@ -417,6 +428,59 @@ struct ContentView: View {
         }
     }
     
+    private var DebBuilderSection: some View {
+        Section {
+            Text("Создаёт .deb твик (Sileo-lite формат: manifest + main.js). Готовый файл сохраняется в Files → On My iPhone → larapizdaiosHotfix2 → ExportedDebs.")
+                .font(.caption)
+                .foregroundColor(.secondary)
+            TextField("Package ID (com.author.tweak)", text: $debID)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("Название", text: $debName)
+            TextField("Версия (1.0.0)", text: $debVersion)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+            TextField("Автор", text: $debAuthor)
+            TextField("Описание", text: $debSummary)
+            VStack(alignment: .leading, spacing: 6) {
+                Text("JavaScript (main.js)")
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+                TextEditor(text: $debJS)
+                    .font(.system(.footnote, design: .monospaced))
+                    .frame(minHeight: 140)
+                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(Color.secondary.opacity(0.25)))
+            }
+            Button {
+                let draft = LaraDebTweakDraft(packageID: debID, name: debName, version: debVersion, author: debAuthor, summary: debSummary, section: "Tweaks", activation: "action", background: "restore", jsCode: debJS)
+                do {
+                    let url = try DebTweakBuilder.build(draft)
+                    builtDebURL = url
+                    debStatus = "Готово: \(url.lastPathComponent)\nПуть: \(url.path)"
+                    showDebShare = true
+                } catch {
+                    builtDebURL = nil
+                    debStatus = "Ошибка: \(error.localizedDescription)"
+                }
+            } label: {
+                Label("Создать .deb твик", systemImage: "shippingbox.fill")
+            }
+            if let builtDebURL {
+                ShareLink(item: builtDebURL) {
+                    Label("Поделиться / Сохранить .deb", systemImage: "square.and.arrow.up")
+                }
+            }
+            if !debStatus.isEmpty {
+                Text(debStatus)
+                    .font(.caption)
+                    .foregroundColor(debStatus.hasPrefix("Ошибка") ? .red : .secondary)
+                    .textSelection(.enabled)
+            }
+        } header: {
+            HeaderLabel(text: "DEB Builder (твики)", icon: "shippingbox")
+        }
+    }
+
     private var DebugSection: some View {
         Group {
             if weonadebugbuild_pjbweouttahereexclamationmark {
