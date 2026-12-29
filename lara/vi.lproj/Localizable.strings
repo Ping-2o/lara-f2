@@ -778,3 +778,4 @@
 "MTE hardware: socket carrier required (ANE fallback refused) — see log" = "Phần cứng MTE: cần socket carrier (đã từ chối ANE fallback) — xem nhật ký";
 "MTE hardware: ANE-direct fallback active (socket carrier unavailable; sealed templates verified)." = "Phần cứng MTE: ANE-direct fallback đang chạy (không có socket carrier; đã xác minh sealed templates).";
 "Profile/template invariant validation failed — see log" = "Kiểm tra bất biến profile/template thất bại — xem nhật ký";
+"Terminus profile block missing or invalid — see log" = "Khối profile Terminus thiếu hoặc không hợp lệ — xem nhật ký";
