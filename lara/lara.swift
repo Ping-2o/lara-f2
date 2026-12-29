@@ -40,6 +40,9 @@ struct lara: App {
         if UserDefaults.standard.object(forKey: "autoStartOnLaunch") == nil {
             UserDefaults.standard.set(true, forKey: "autoStartOnLaunch")
         }
+        if UserDefaults.standard.object(forKey: "locationKeepAlive") == nil {
+            UserDefaults.standard.set(true, forKey: "locationKeepAlive")
+        }
         
         // fix file picker
         let fixMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:)))!
@@ -175,6 +178,11 @@ struct lara: App {
                 }
                 iconthememgr.startPendingFixupIfPossible()
                 LaraTweakAutoApply.shared.start()
+                if UserDefaults.standard.bool(forKey: "locationKeepAlive") {
+                    LaraLocationKeepAlive.shared.start(reason: "launch")
+                } else {
+                    LaraLocationKeepAlive.shared.refreshState()
+                }
                 if gAutoStartRequestedByURL && !isAutorunLikeMode() {
                     gAutoStartRequestedByURL = false
                     showAutoBoot = true
@@ -591,15 +599,27 @@ struct lara: App {
         CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit")
     }
 
+    private var backgroundKeepAliveActive: Bool {
+        if kaenabled || LaraLocationKeepAlive.shared.running { return true }
+        if UserDefaults.standard.bool(forKey: "locationKeepAlive") {
+            let status = LaraLocationKeepAlive.shared.authorizationStatus
+            return status == .authorizedWhenInUse || status == .authorizedAlways || status == .notDetermined
+        }
+        return false
+    }
+
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .inactive:
             // App-switcher force-quit sends SIGKILL after .inactive without a
-            // .background or willTerminate callback.  Suspend RemoteCall and
-            // restore/close the kernel socket carrier here so process death
-            // cannot leave SpringBoard/kernel state wedged (#94).  The
-            // exploit context stays alive and foreground only resumes the
-            // carrier + RemoteCall (never a full ds_run re-init).
+            // .background or willTerminate callback. When keep alive is active
+            // (location/audio) we stay running instead of tearing down
+            // RemoteCall/carrier, so returning to the app never freezes.
+            if backgroundKeepAliveActive {
+                print("[lifecycle] scene inactive: keepalive active, preserving exploit/RemoteCall")
+                fflush(stdout)
+                return
+            }
             print("[lifecycle] scene inactive: suspending RemoteCall/carrier")
             fflush(stdout)
             handlebg("inactive")
@@ -607,6 +627,11 @@ struct lara: App {
         case .background:
             print("[lifecycle] scene background")
             fflush(stdout)
+            if backgroundKeepAliveActive {
+                print("[lifecycle] scene background: keepalive active, staying alive in background")
+                fflush(stdout)
+                return
+            }
             handlebg("background")
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
 
@@ -616,9 +641,16 @@ struct lara: App {
             if UserDefaults.standard.bool(forKey: "keepAlive") && !kaenabled {
                 toggleka()
             }
+            if UserDefaults.standard.bool(forKey: "locationKeepAlive") {
+                LaraLocationKeepAlive.shared.handleBecameActive()
+            } else {
+                LaraLocationKeepAlive.shared.refreshState()
+            }
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.capture() }
             iconthememgr.startPendingFixupIfPossible()
-            mgr.handleSceneBecameActive()
+            if mgr.appInBackground || mgr.backgroundSuspendInFlight || mgr.lifecycleTeardownInFlight {
+                mgr.handleSceneBecameActive()
+            }
 
         @unknown default:
             break

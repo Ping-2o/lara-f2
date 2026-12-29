@@ -33,6 +33,8 @@ struct SettingsView: View {
     @AppStorage("selectedMethod") private var selectedMethod: method = .hybrid
     @AppStorage("keepAlive") private var keepAlive: Bool = true
     @AppStorage("autoStartOnLaunch") private var autoStartOnLaunch: Bool = true
+    @AppStorage("locationKeepAlive") private var locationKeepAlive: Bool = true
+    @ObservedObject private var locKeepAlive = LaraLocationKeepAlive.shared
     @AppStorage("stashKRW") private var stashKRW: Bool = false
     @AppStorage("keepSpringBoardRemoteCallAliveIOS16") private var keepSpringBoardRemoteCallAliveIOS16: Bool = false
     
@@ -219,9 +221,17 @@ struct SettingsView: View {
                     }
                 }
                 
-                Section(header: HeaderLabel(text: "App", icon: "gearshape"), footer: Text("If keep alive is enabled, the app will continue running even if it is minimized. Auto Start automatically runs Run Exploit, Initialize System and Initialize RemoteCall, then restores your saved tweaks.")) {
+                Section(header: HeaderLabel(text: "App", icon: "gearshape"), footer: Text("If keep alive is enabled, the app will continue running even if it is minimized. Location Keep Alive uses continuous location updates (Gold Nugget style) so background work never stalls until you press Stop. Auto Start automatically runs Run Exploit, Initialize System and Initialize RemoteCall.")) {
                     Toggle("Auto Start on Launch", isOn: $autoStartOnLaunch)
-                    Toggle("Keep Alive", isOn: $keepAlive)
+                    Toggle("Location Keep Alive (Gold Nugget mode)", isOn: $locationKeepAlive)
+                        .onChange(of: locationKeepAlive) { _ in
+                            if locationKeepAlive {
+                                locKeepAlive.start(reason: "settings")
+                            } else {
+                                locKeepAlive.stop()
+                            }
+                        }
+                    Toggle("Keep Alive (silent audio)", isOn: $keepAlive)
                         .onChange(of: keepAlive) { _ in
                             if keepAlive {
                                 if !kaenabled { toggleka() }
@@ -229,6 +239,28 @@ struct SettingsView: View {
                                 if kaenabled { toggleka() }
                             }
                         }
+                    if locKeepAlive.running || kaenabled {
+                        Button(role: .destructive) {
+                            locKeepAlive.stopAll()
+                            keepAlive = false
+                            locationKeepAlive = false
+                        } label: {
+                            Label("Стоп (остановить работу в фоне)", systemImage: "stop.circle.fill")
+                        }
+                    } else {
+                        Button {
+                            locationKeepAlive = true
+                            keepAlive = true
+                            locKeepAlive.startAll()
+                        } label: {
+                            Label("Запустить работу в фоне", systemImage: "location.fill")
+                        }
+                    }
+                    if let msg = locKeepAlive.lastMessage {
+                        Text(msg)
+                            .font(.caption)
+                            .foregroundColor(.secondary)
+                    }
                     Toggle("Disable Log Dividers", isOn: $loggerNoBS)
                     Picker("Logs Display", selection: $selectedlogdisplaymode) {
                         ForEach(logsdisplaymode.allCases, id: \.self) { mode in
@@ -241,7 +273,7 @@ struct SettingsView: View {
                 Section(header: HeaderLabel(text: "Shortcuts / Команды", icon: "square.stack.3d.up")) {
                     Text("Автозапуск из приложения «Команды» (Shortcuts):")
                         .font(.subheadline.weight(.semibold))
-                    Text("1. Открой «Команды» → «Автоматизация» → «Новая автоматизация».\n2. Выбери триггер, например «При разблокировке iPhone» или «При подключении к питанию».\n3. Добавь действие «Открыть URL-адреса» и вставь: lara://autostart\n4. Включи «Не спрашивать перед запуском».\n\nЛибо добавь действие приложения «Auto Start larapizdaios» из списка действий «Команд».")
+                    Text("1. Открой «Команды» → «Автоматизация» → «Новая автоматизация».\n2. Выбери триггер, например «При разблокировке iPhone» или «При подключении к питанию».\n3. Добавь действие «Открыть URL-адреса» и вставь: lara://autostart\n4. Включи «Не спрашивать перед запуском».\n\nЛибо добавь действие приложения «Auto Start larapizdaios2» из списка действий «Команд».")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     Button {
@@ -249,7 +281,7 @@ struct SettingsView: View {
                     } label: {
                         Label("Скопировать lara://autostart", systemImage: "doc.on.doc")
                     }
-                    Text("После срабатывания откроется larapizdaios, сами выполнятся Run Exploit → Initialize System → Initialize RemoteCall и вернутся сохранённые твики.")
+                    Text("После срабатывания откроется larapizdaios2, сами выполнятся Run Exploit → Initialize System → Initialize RemoteCall и вернутся сохранённые твики.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }

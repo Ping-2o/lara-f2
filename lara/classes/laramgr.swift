@@ -133,6 +133,9 @@ final class laramgr: ObservableObject {
     var sceneIsActive = false
     var wasDsReadyBeforeLifecycle = false
     var wasRcReadyBeforeLifecycle = false
+    private var vfsOpSeq = 0
+    private var sbxOpSeq = 0
+    private var rcInitSeq = 0
     var pendingTeardownReason: String?
     var pendingTeardownCompletion: (() -> Void)?
     var pendingTeardownReinitAfter: Bool = true
@@ -789,11 +792,21 @@ final class laramgr: ObservableObject {
         vfsfailed = false
         vfsrunning = true
         vfsprogress = 0.0
+        vfsOpSeq += 1
+        let vseq = vfsOpSeq
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) { [weak self] in
+            guard let self, self.vfsOpSeq == vseq, self.vfsrunning else { return }
+            self.vfsrunning = false
+            self.vfsfailed = true
+            self.vfsprogress = 1.0
+            self.logmsg("\nvfs init timed out after 25s\n")
+            completion?(false)
+        }
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = vfs_init()
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.vfsOpSeq == vseq else { return }
                 self.vfsready = (r == 0 && vfs_isready())
                 if self.vfsready {
                     self.vfsfailed = false
@@ -814,13 +827,22 @@ final class laramgr: ObservableObject {
         sbxattempted = true
         sbxfailed = false
         sbxrunning = true
+        sbxOpSeq += 1
+        let sseq = sbxOpSeq
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) { [weak self] in
+            guard let self, self.sbxOpSeq == sseq, self.sbxrunning else { return }
+            self.sbxrunning = false
+            self.sbxfailed = true
+            self.logmsg("\nsandbox escape timed out after 25s\n")
+            completion?(false)
+        }
 
         sbx_setlogcallback(laramgr.sbxlogcallback)
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = sbx_escape(ds_get_our_proc())
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.sbxOpSeq == sseq else { return }
                 self.sbxready = (r == 0)
                 if self.sbxready {
                     self.sbxfailed = false
@@ -1268,14 +1290,37 @@ final class laramgr: ObservableObject {
         
         rcrunning = true
         rcLastError = nil
+        rcInitSeq += 1
+        let initSeq = rcInitSeq
         let generation = lifecycleGeneration
         let rcInitStart = CFAbsoluteTimeGetCurrent()
         logmsg("initializing remote call on \(process)...")
+        // Watchdog: UI must never stay "Running..." forever if RemoteCall init stalls.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) { [weak self] in
+            guard let self else { return }
+            guard self.rcrunning && self.rcInitSeq == initSeq && !self.rcready else { return }
+            self.rcInitSeq += 1
+            self.rcrunning = false
+            self.rcLastError = "RemoteCall init timed out after 20s"
+            self.logmsg("remote call init timed out after 20s on \(process) (generation \(generation))")
+            completion?(false)
+        }
         
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let proc = RemoteCall(process: process, useMigFilterBypass: migbypass)
             DispatchQueue.main.async {
                 guard let self = self else { return }
+                if self.rcInitSeq != initSeq {
+                    self.logmsg("remote call init finished after timeout/supersede; discarding")
+                    if let proc {
+                        self.cleanupQueue.async {
+                            let preserveTheme = !proc.isBroken && proc.isTargetAlive
+                            cy_clear_external_proc_if_matches(proc, preserveTheme)
+                            proc.destroy()
+                        }
+                    }
+                    return
+                }
                 if self.lifecycleGeneration != generation || self.lifecycleTeardownInFlight ||
                    self.backgroundSuspendInFlight || self.appInBackground {
                     self.logmsg("remote call init finished after lifecycle change; discarding")

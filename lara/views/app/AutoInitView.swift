@@ -17,7 +17,7 @@ extension Notification.Name {
 @MainActor
 final class AutoInitModel: ObservableObject {
     enum Step: Int, CaseIterable {
-        case profile, exploit, system, remoteCall, tweaks
+        case profile, exploit, system, remoteCall
 
         var title: String {
             switch self {
@@ -25,7 +25,6 @@ final class AutoInitModel: ObservableObject {
             case .exploit: return "Run Exploit"
             case .system: return "Initialize System"
             case .remoteCall: return "Initialize RemoteCall"
-            case .tweaks: return "Применение моих твиков"
             }
         }
 
@@ -35,7 +34,6 @@ final class AutoInitModel: ObservableObject {
             case .exploit: return "bolt.fill"
             case .system: return "externaldrive.fill"
             case .remoteCall: return "syringe.fill"
-            case .tweaks: return "paintbrush.fill"
             }
         }
     }
@@ -93,6 +91,22 @@ final class AutoInitModel: ObservableObject {
         guard !isdebugged() else {
             fail("Отладчик подключён — эксплойт недоступен.")
             return
+        }
+
+        // 0. On first launch the location keep-alive prompt is on screen.
+        // Wait until the user answers it before starting the exploit so the
+        // system alert's scene .inactive transition cannot race ds_run().
+        if UserDefaults.standard.bool(forKey: "locationKeepAlive") {
+            let loc = LaraLocationKeepAlive.shared
+            if loc.authorizationStatus == .notDetermined {
+                detail = "Разреши геолокацию для работы в фоне…"
+                var waited = 0
+                while loc.authorizationStatus == .notDetermined && waited < 300 && !Task.isCancelled {
+                    await sleep(0.2)
+                    waited += 1
+                }
+                guard !Task.isCancelled else { return }
+            }
         }
 
         // 1. Signed profile
@@ -230,14 +244,8 @@ final class AutoInitModel: ObservableObject {
             }
         }
         detail = "RemoteCall подключён."
-        progress = 0.92
-
-        // 5. Let LaraTweakAutoApply restore saved Tweak Loader / SnowBoard / etc.
-        step = .tweaks
-        detail = "Возвращаю сохранённые твики…"
-        await sleep(1.6)
-        guard !Task.isCancelled else { return }
         progress = 1.0
+        guard !Task.isCancelled else { return }
         finished = true
         running = false
         detail = "Готово"
@@ -263,10 +271,10 @@ struct AutoInitView: View {
                     Image(systemName: "bolt.shield.fill")
                         .font(.system(size: 44, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("larapizdaios")
+                    Text("larapizdaios2")
                         .font(.largeTitle.bold())
                         .foregroundStyle(.white)
-                    Text("автозапуск v1.1.0")
+                    Text("автозапуск v1.1.0 · build patch")
                         .font(.subheadline)
                         .foregroundStyle(.white.opacity(0.65))
                 }
@@ -357,7 +365,7 @@ struct AutoInitView: View {
 
 @available(iOS 16.0, *)
 struct LaraAutoStartIntent: AppIntent {
-    static var title: LocalizedStringResource = "Auto Start larapizdaios"
+    static var title: LocalizedStringResource = "Auto Start larapizdaios2"
     static var description = IntentDescription("Runs Run Exploit, Initialize System and Initialize RemoteCall, then restores saved tweaks.")
     static var openAppWhenRun: Bool = true
 
@@ -366,6 +374,6 @@ struct LaraAutoStartIntent: AppIntent {
             gAutoStartRequestedByURL = true
             NotificationCenter.default.post(name: .laraAutoStartRequested, object: nil)
         }
-        return .result(dialog: "Автозапуск larapizdaios запущен.")
+        return .result(dialog: "Автозапуск larapizdaios2 запущен.")
     }
 }

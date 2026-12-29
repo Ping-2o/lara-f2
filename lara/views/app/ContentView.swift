@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 
 struct ContentView: View {
     @EnvironmentObject private var mgr: laramgr
+    @ObservedObject private var locKeepAlive = LaraLocationKeepAlive.shared
     @AppStorage("selectedMethod") private var selectedmethod: method = .hybrid
     @AppStorage("logsdisplaymode") private var selectedlogsdisplaymode: logsdisplaymode = .toolbar
     
@@ -25,13 +26,14 @@ struct ContentView: View {
         NavigationStack {
             List {
                 AlertsSection
+                KeepAliveSection
                 KRWSection
                 RCSection
                 ActionsSection
                 DebugSection
                 InlineLogsView()
             }
-            .navigationTitle("larapizdaios")
+            .navigationTitle("larapizdaios2")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -79,6 +81,37 @@ struct ContentView: View {
         }
     }
     
+    private var KeepAliveSection: some View {
+        Section {
+            LabeledContent("Фон") {
+                Text(locKeepAlive.running ? "Работает" : "Остановлен")
+                    .foregroundColor(locKeepAlive.running ? .green : .secondary)
+            }
+            if let msg = locKeepAlive.lastMessage {
+                Text(msg)
+                    .font(.caption)
+                    .foregroundColor(.secondary)
+            }
+            if locKeepAlive.running || kaenabled {
+                Button(role: .destructive) {
+                    locKeepAlive.stopAll()
+                } label: {
+                    Label("Стоп (остановить работу в фоне)", systemImage: "stop.circle.fill")
+                }
+            } else {
+                Button {
+                    locKeepAlive.startAll()
+                } label: {
+                    Label("Запустить работу в фоне (геолокация)", systemImage: "location.fill")
+                }
+            }
+        } header: {
+            HeaderLabel(text: "Фон / Keep Alive", icon: "location.fill")
+        } footer: {
+            Text("Пока включено — larapizdaios2 продолжает работать на домашнем экране и в блокировке, а возврат в приложение не зависает. Нажми «Стоп», чтобы остановить удержание.")
+        }
+    }
+
     private var KRWSection: some View {
         Section {
             LabeledContent(content: {
