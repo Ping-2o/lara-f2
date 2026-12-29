@@ -188,8 +188,9 @@ final class LaraLocationKeepAlive: NSObject, ObservableObject, CLLocationManager
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         guard (error as? CLError)?.code == .denied else { return }
         mainAsync { [weak self] in
-            self?.running = false
-            self?.lastMessage = self.deniedMessage()
+            guard let self else { return }
+            self.running = false
+            self.lastMessage = self.deniedMessage()
         }
     }
 }
