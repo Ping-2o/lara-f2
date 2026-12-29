@@ -103,6 +103,11 @@ enum CyanideHomeURLHandler {
     static func handle(_ url: URL) -> Bool {
         let scheme = url.scheme?.lowercased() ?? ""
         let host = url.host?.lowercased() ?? ""
+        if (scheme == "cyanide" || scheme == "lara") && (host == "autostart" || host == "auto") {
+            gAutoStartRequestedByURL = true
+            NotificationCenter.default.post(name: .laraAutoStartRequested, object: nil)
+            return true
+        }
         guard (scheme == "cyanide" || scheme == "lara") && host == "carplay" else { return false }
         let mgr = laramgr.shared
         guard mgr.dsready else {
@@ -160,6 +165,10 @@ struct CarPlayWithoutSiriIntent: AppIntent {
 @available(iOS 16.0, *)
 struct CyanideHomeShortcuts: AppShortcutsProvider {
     static var appShortcuts: [AppShortcut] {
+        AppShortcut(intent: LaraAutoStartIntent(),
+                    phrases: ["Auto start \(.applicationName)", "Автозапуск \(.applicationName)"],
+                    shortTitle: "Auto Start",
+                    systemImageName: "bolt.fill"),
         AppShortcut(intent: CarPlayWithoutSiriIntent(),
                     phrases: ["Lift CarPlay lock-out with \(.applicationName)"],
                     shortTitle: "CarPlay without Siri",

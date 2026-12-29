@@ -58,3 +58,16 @@ the data-only exploit.
 
 - Display name and UI title: `larapizdaios`
 - Marketing version: `1.1.0-larapizdaios`, build `46`
+
+## 5. Shortcuts / «Команды» automation
+
+- URL trigger: `lara://autostart` (also `cyanide://autostart`, `lara://auto`) opens
+  the app and immediately starts the automatic sequence (exploit → system →
+  RemoteCall → auto-reapply saved tweaks).
+- App Intent / Shortcuts action: **Auto Start larapizdaios** (App Shortcuts
+  provider `CyanideHomeShortcuts`), opens the app and triggers the same flow.
+- In-app guide with copy button: Settings → App → "Shortcuts / Команды".
+- iOS limitation: Shortcuts automations open the app in foreground when the
+  trigger fires (e.g. "When iPhone unlocks", "When charger connects", or a
+  time of day); iOS does not allow third-party apps to launch themselves fully
+  silently in the background at boot.

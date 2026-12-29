@@ -8,6 +8,7 @@
 
 import SwiftUI
 import Combine
+import AppIntents
 
 extension Notification.Name {
     static let laraAutoStartRequested = Notification.Name("laraAutoStartRequested")
@@ -350,5 +351,21 @@ struct AutoInitView: View {
         .onAppear {
             model.startIfNeeded(mgr: mgr, onFinish: onFinish)
         }
+    }
+}
+
+
+@available(iOS 16.0, *)
+struct LaraAutoStartIntent: AppIntent {
+    static var title: LocalizedStringResource = "Auto Start larapizdaios"
+    static var description = IntentDescription("Runs Run Exploit, Initialize System and Initialize RemoteCall, then restores saved tweaks.")
+    static var openAppWhenRun: Bool = true
+
+    func perform() async throws -> some IntentResult & ProvidesDialog {
+        await MainActor.run {
+            gAutoStartRequestedByURL = true
+            NotificationCenter.default.post(name: .laraAutoStartRequested, object: nil)
+        }
+        return .result(dialog: "Автозапуск larapizdaios запущен.")
     }
 }

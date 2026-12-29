@@ -15,6 +15,7 @@ enum taboptions {
 
 var weonadebugbuild_pjbweouttahereexclamationmark: Bool = false
 var gAutorunMode: Bool = false
+var gAutoStartRequestedByURL: Bool = false
 
 @main
 struct lara: App {
@@ -174,7 +175,10 @@ struct lara: App {
                 }
                 iconthememgr.startPendingFixupIfPossible()
                 LaraTweakAutoApply.shared.start()
-                if !isAutorun && UserDefaults.standard.bool(forKey: "autoStartOnLaunch") && !mgr.dsready {
+                if gAutoStartRequestedByURL && !isAutorunLikeMode() {
+                    gAutoStartRequestedByURL = false
+                    showAutoBoot = true
+                } else if !isAutorun && UserDefaults.standard.bool(forKey: "autoStartOnLaunch") && !mgr.dsready {
                     showAutoBoot = true
                 }
                 // beautiful name root
@@ -565,7 +569,10 @@ struct lara: App {
             }
             .onChange(of: scenephase, perform: handleScenePhase)
             .onReceive(NotificationCenter.default.publisher(for: .laraAutoStartRequested)) { _ in
-                if !isAutorunLikeMode() { showAutoBoot = true }
+                if !isAutorunLikeMode() {
+                    gAutoStartRequestedByURL = false
+                    showAutoBoot = true
+                }
             }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                 print("[lifecycle] willTerminate")
