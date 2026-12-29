@@ -604,38 +604,21 @@ struct lara: App {
         CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit")
     }
 
-    private var backgroundKeepAliveActive: Bool {
-        // Only skip suspend/resume when something is actually keeping the process alive.
-        // "When In Use" location is NOT enough in background and must use normal
-        // v1.1.0 suspend+resume path, otherwise RemoteCall can be left stale/stuck.
-        kaenabled || LaraLocationKeepAlive.shared.backgroundEffective
-    }
-
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .inactive:
-            // App-switcher force-quit sends SIGKILL after .inactive without a
-            // .background or willTerminate callback. When keep alive is active
-            // (location/audio) we stay running instead of tearing down
-            // RemoteCall/carrier, so returning to the app never freezes.
-            if backgroundKeepAliveActive {
-                print("[lifecycle] scene inactive: keepalive active, preserving exploit/RemoteCall")
-                fflush(stdout)
-                return
-            }
-            print("[lifecycle] scene inactive: suspending RemoteCall/carrier")
+            // Always suspend RemoteCall/carrier before iOS can SIGKILL the app
+            // (swipe-kill / reboot). Leaving a modified Terminus/socket carrier
+            // queue armed across process death can kernel-panic the device.
+            // Audio/location keepalive keeps the PROCESS alive in background, but
+            // kernel carrier must be restored safely.
+            print("[lifecycle] scene inactive: suspending RemoteCall/carrier for safety")
             fflush(stdout)
             handlebg("inactive")
 
         case .background:
             print("[lifecycle] scene background")
             fflush(stdout)
-            if backgroundKeepAliveActive {
-                print("[lifecycle] scene background: keepalive active, staying alive in background")
-                fflush(stdout)
-                return
-            }
-            handlebg("background")
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.stopcapture() }
 
         case .active:
@@ -658,6 +641,7 @@ struct lara: App {
         @unknown default:
             break
         }
+    }
     }
     
     private func handlebg(_ reason: String) {
