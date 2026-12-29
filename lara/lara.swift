@@ -145,6 +145,7 @@ struct lara: App {
                     fflush(stderr)
                 }
                 mgr.sceneIsActive = true
+                mgr.installTerminationSafety()
                 if CommandLine.arguments.contains("-slideclear") {
                     let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
                     try? FileManager.default.removeItem(atPath: docsPath + "/krw_slide_cache.txt")

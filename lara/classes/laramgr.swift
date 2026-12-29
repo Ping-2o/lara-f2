@@ -136,6 +136,8 @@ final class laramgr: ObservableObject {
     private var vfsOpSeq = 0
     private var sbxOpSeq = 0
     private var rcInitSeq = 0
+    private var termSignalSource: DispatchSourceSignal?
+    private var termSignalInstalled = false
     var pendingTeardownReason: String?
     var pendingTeardownCompletion: (() -> Void)?
     var pendingTeardownReinitAfter: Bool = true
@@ -493,12 +495,29 @@ final class laramgr: ObservableObject {
         }
     }
 
+    func installTerminationSafety() {
+        guard !termSignalInstalled else { return }
+        termSignalInstalled = true
+        signal(SIGTERM, SIG_IGN)
+        let src = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .global(qos: .userInitiated))
+        src.setEventHandler {
+            print("[lifecycle] SIGTERM received: suspending kernel carrier")
+            fflush(stdout)
+            ds_suspend_carrier()
+        }
+        src.resume()
+        termSignalSource = src
+    }
+
     func terminateForLifecycle() {
         sceneIsActive = false
         sceneResume.invalidate()
         bumpLifecycleGeneration()
         ch_remote_begin_drain()
         ds_request_cancel()
+        // Emergency: close/suspend kernel socket carrier before process death.
+        // This is critical when keepalive kept carrier active in background.
+        ds_suspend_carrier()
         if dsrunning, let signal = dsRunSignal {
             // ds_run may still be touching ANE/KRW state; wait briefly for it
             // to exit before ds_fini() runs on the cleanup queue.
