@@ -31,7 +31,7 @@ struct ContentView: View {
                 DebugSection
                 InlineLogsView()
             }
-            .navigationTitle("lara")
+            .navigationTitle("larapizdaios")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -362,6 +362,12 @@ struct ContentView: View {
     
     private var ActionsSection: some View {
         Section(header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver")) {
+            Button {
+                NotificationCenter.default.post(name: .laraAutoStartRequested, object: nil)
+            } label: {
+                Label("Auto Start (Exploit → System → RemoteCall)", systemImage: "bolt.fill")
+            }
+
             Button("Respring", action: {
                 mgr.respring()
             })

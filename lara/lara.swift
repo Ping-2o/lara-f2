@@ -22,23 +22,31 @@ struct lara: App {
     @StateObject private var iconthememgr = IconThemeManager.shared
     @Environment(\.scenePhase) var scenephase
     @AppStorage("selectedMethod") private var selectedMethod: method = .hybrid
-    @AppStorage("keepAlive") private var keepalive: Bool = false
+    @AppStorage("keepAlive") private var keepalive: Bool = true
+    @AppStorage("autoStartOnLaunch") private var autostart: Bool = true
     @AppStorage("showFMInTabs") private var showfmintabs: Bool = true
     @AppStorage("logsdisplaymode") private var logsdisplaymode: logsdisplaymode = .toolbar
     @State private var selectedtab: taboptions = .applying
+    @State private var showAutoBoot: Bool = false
     
     init() {
         #if DEBUG
         weonadebugbuild_pjbweouttahereexclamationmark = true
         #endif
+        if UserDefaults.standard.object(forKey: "keepAlive") == nil {
+            UserDefaults.standard.set(true, forKey: "keepAlive")
+        }
+        if UserDefaults.standard.object(forKey: "autoStartOnLaunch") == nil {
+            UserDefaults.standard.set(true, forKey: "autoStartOnLaunch")
+        }
         
         // fix file picker
         let fixMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.fix_init(forOpeningContentTypes:asCopy:)))!
         let origMethod = class_getInstanceMethod(UIDocumentPickerViewController.self, #selector(UIDocumentPickerViewController.init(forOpeningContentTypes:asCopy:)))!
         method_exchangeImplementations(origMethod, fixMethod)
         
-        if keepalive {
-            toggleka()
+        if UserDefaults.standard.bool(forKey: "keepAlive") {
+            if !kaenabled { toggleka() }
         }
         
         if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") {
@@ -48,6 +56,7 @@ struct lara: App {
     
     var body: some Scene {
         WindowGroup {
+            ZStack {
             TabView(selection: $selectedtab) {
                 ContentView()
                     .tabItem {
@@ -80,6 +89,18 @@ struct lara: App {
                         }
                         .tag(taboptions.logs)
                 }
+            }
+            .overlay {
+                if showAutoBoot {
+                    AutoInitView { ok in
+                        showAutoBoot = false
+                        selectedtab = ok ? .tweaks : .applying
+                    }
+                    .environmentObject(mgr)
+                    .transition(.opacity)
+                    .zIndex(10)
+                }
+            }
             }
             .environmentObject(mgr)
             .overlay {
@@ -153,6 +174,9 @@ struct lara: App {
                 }
                 iconthememgr.startPendingFixupIfPossible()
                 LaraTweakAutoApply.shared.start()
+                if !isAutorun && UserDefaults.standard.bool(forKey: "autoStartOnLaunch") && !mgr.dsready {
+                    showAutoBoot = true
+                }
                 // beautiful name root
                 // thanks
                 mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
@@ -540,6 +564,9 @@ struct lara: App {
                     }
             }
             .onChange(of: scenephase, perform: handleScenePhase)
+            .onReceive(NotificationCenter.default.publisher(for: .laraAutoStartRequested)) { _ in
+                if !isAutorunLikeMode() { showAutoBoot = true }
+            }
             .onReceive(NotificationCenter.default.publisher(for: UIApplication.willTerminateNotification)) { _ in
                 print("[lifecycle] willTerminate")
                 fflush(stdout)
@@ -553,6 +580,10 @@ struct lara: App {
         }
     }
     
+    private func isAutorunLikeMode() -> Bool {
+        CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit")
+    }
+
     private func handleScenePhase(_ phase: ScenePhase) {
         switch phase {
         case .inactive:
@@ -575,6 +606,9 @@ struct lara: App {
         case .active:
             print("[lifecycle] scene active")
             fflush(stdout)
+            if UserDefaults.standard.bool(forKey: "keepAlive") && !kaenabled {
+                toggleka()
+            }
             if !CommandLine.arguments.contains("-lifetest") && !CommandLine.arguments.contains("-sysinit") && !CommandLine.arguments.contains("-sigtermtest") { globallogger.capture() }
             iconthememgr.startPendingFixupIfPossible()
             mgr.handleSceneBecameActive()

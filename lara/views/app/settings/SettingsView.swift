@@ -31,7 +31,8 @@ struct SettingsView: View {
     @EnvironmentObject var mgr: laramgr
     
     @AppStorage("selectedMethod") private var selectedMethod: method = .hybrid
-    @AppStorage("keepAlive") private var keepAlive: Bool = false
+    @AppStorage("keepAlive") private var keepAlive: Bool = true
+    @AppStorage("autoStartOnLaunch") private var autoStartOnLaunch: Bool = true
     @AppStorage("stashKRW") private var stashKRW: Bool = false
     @AppStorage("keepSpringBoardRemoteCallAliveIOS16") private var keepSpringBoardRemoteCallAliveIOS16: Bool = false
     
@@ -218,7 +219,8 @@ struct SettingsView: View {
                     }
                 }
                 
-                Section(header: HeaderLabel(text: "App", icon: "gearshape"), footer: Text("If keep alive is enabled, the app will continue running even if it is minimized.")) {
+                Section(header: HeaderLabel(text: "App", icon: "gearshape"), footer: Text("If keep alive is enabled, the app will continue running even if it is minimized. Auto Start automatically runs Run Exploit, Initialize System and Initialize RemoteCall, then restores your saved tweaks.")) {
+                    Toggle("Auto Start on Launch", isOn: $autoStartOnLaunch)
                     Toggle("Keep Alive", isOn: $keepAlive)
                         .onChange(of: keepAlive) { _ in
                             if keepAlive {
