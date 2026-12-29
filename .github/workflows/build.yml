@@ -11,11 +11,7 @@ permissions:
 
 jobs:
   build:
-    strategy:
-      fail-fast: false
-      matrix:
-        runner: [macos-15, macos-15-intel]
-    runs-on: ${{ matrix.runner }}
+    runs-on: macos-15-intel
 
     steps:
       - name: checkout
@@ -58,7 +54,7 @@ jobs:
         if: github.event_name != 'pull_request'
         uses: actions/upload-artifact@v4
         with:
-          name: release-ipa-${{ matrix.runner }}
+          name: release-ipa
           path: build/lara.ipa
 
 
@@ -76,9 +72,8 @@ jobs:
       - name: download ipa
         uses: actions/download-artifact@v4
         with:
-          pattern: release-ipa-*
+          name: release-ipa
           path: build/
-          merge-multiple: true
 
       - name: get last 12h commits
         run: |
