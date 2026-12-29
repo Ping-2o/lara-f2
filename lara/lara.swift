@@ -642,7 +642,6 @@ struct lara: App {
             break
         }
     }
-    }
     
     private func handlebg(_ reason: String) {
         print("[lifecycle] handlebg start reason=\(reason) dsrunning=\(mgr.dsrunning) dsready=\(mgr.dsready) rcready=\(mgr.rcready) inFlight=\(mgr.lifecycleTeardownInFlight)")
