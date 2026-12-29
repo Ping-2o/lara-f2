@@ -442,6 +442,15 @@ final class PreferenceStore {
             }
         }
 
+        // cfprefsd keeps its own in-memory copy of every preference domain.
+        // Directly overwriting the plist without dropping that cache lets the
+        // daemon write its stale values back over our changes on the next
+        // respring/reboot, which looks like applied tweaks resetting to stock.
+        // SIGKILL the daemon so it reloads the verified plist from disk.
+        if !domain.isFeatureFlags {
+            lara_flush_cfprefsd()
+        }
+
         postDarwinNotifications(for: domain)
         return PreferenceWriteResult(ok: true, message: "wrote \(changes.count) key(s) to \(domain.fileName)")
     }

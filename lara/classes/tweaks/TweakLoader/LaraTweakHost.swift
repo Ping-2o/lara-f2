@@ -153,14 +153,26 @@ final class LaraTweakHost: TweakHost {
         }
     }
 
+    /// True when a saved configuration was applied to the device before.
+    /// Used to decide whether the loader should restore its runtime effects
+    /// after SpringBoard restarts (respring/reboot).
+    var hasManagedTweaks: Bool {
+        if gravity != nil || plugins != Plugins() { return true }
+        return Preference.allCases.contains {
+            defaults.dictionary(forKey: $0.recordKey)?["last"] != nil
+        }
+    }
+
     private func savePlugins(_ value: Plugins) {
         plugins = value
         defaults.set(value == Plugins() ? nil : try? PropertyListEncoder().encode(value), forKey: Self.pluginsKey)
+        defaults.synchronize()
     }
 
     private func saveGravity(_ value: LaraEffect.Gravity?) {
         gravity = value
         defaults.set(value.map { ["magnitude": $0.magnitude, "angle": $0.angle] }, forKey: Self.gravityKey)
+        defaults.synchronize()
     }
 
     private func read(_ key: Preference) -> Value {
@@ -180,6 +192,9 @@ final class LaraTweakHost: TweakHost {
         } else {
             defaults.removeObject(forKey: key.recordKey)
         }
+        // A respring triggered right after Apply must not lose the ownership
+        // record before UserDefaults flushes it to disk.
+        defaults.synchronize()
     }
 
     func apply(_ snapshot: HostSnapshot) async throws {

@@ -133,6 +133,8 @@ final class laramgr: ObservableObject {
     var sceneIsActive = false
     var wasDsReadyBeforeLifecycle = false
     var wasRcReadyBeforeLifecycle = false
+    private var vfsOpSeq = 0
+    private var sbxOpSeq = 0
     var pendingTeardownReason: String?
     var pendingTeardownCompletion: (() -> Void)?
     var pendingTeardownReinitAfter: Bool = true
@@ -550,7 +552,11 @@ final class laramgr: ObservableObject {
         bumpLifecycleGeneration()
         ch_remote_begin_drain()
         let hadRc = wasRcReadyBeforeLifecycle || rcready || rcrunning || sbProc != nil || ytProc != nil
-        wasRcReadyBeforeLifecycle = hadRc
+        if ds_hw_mte_enabled() != 0 && !rcready && sbProc == nil && ytProc == nil {
+            wasRcReadyBeforeLifecycle = false
+        } else {
+            wasRcReadyBeforeLifecycle = hadRc
+        }
         let proc = sbProc
         let yt = ytProc
         sbProc = nil
@@ -735,8 +741,12 @@ final class laramgr: ObservableObject {
                 if rr == 0 {
                     if wasRcReadyBeforeLifecycle {
                         wasRcReadyBeforeLifecycle = false
-                        logmsg("lifecycle foreground: fast resume ok; rebuilding RemoteCall")
-                        rcinitRecovering(process: "SpringBoard", migbypass: false)
+                        if ds_hw_mte_enabled() != 0 {
+                            logmsg("lifecycle foreground: MTE hardware — automatic RemoteCall resume disabled (tap Initialize RemoteCall manually)")
+                        } else {
+                            logmsg("lifecycle foreground: fast resume ok; rebuilding RemoteCall")
+                            rcinitRecovering(process: "SpringBoard", migbypass: false)
+                        }
                     } else {
                         logmsg("lifecycle foreground: fast resume ok; exploit preserved")
                     }
@@ -789,11 +799,21 @@ final class laramgr: ObservableObject {
         vfsfailed = false
         vfsrunning = true
         vfsprogress = 0.0
+        vfsOpSeq += 1
+        let vseq = vfsOpSeq
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) { [weak self] in
+            guard let self, self.vfsOpSeq == vseq, self.vfsrunning else { return }
+            self.vfsrunning = false
+            self.vfsfailed = true
+            self.vfsprogress = 1.0
+            self.logmsg("\nvfs init timed out after 25s\n")
+            completion?(false)
+        }
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = vfs_init()
             DispatchQueue.main.async {
-                guard let self = self else { return }
+                guard let self = self, self.vfsOpSeq == vseq else { return }
                 self.vfsready = (r == 0 && vfs_isready())
                 if self.vfsready {
                     self.vfsfailed = false
@@ -814,13 +834,22 @@ final class laramgr: ObservableObject {
         sbxattempted = true
         sbxfailed = false
         sbxrunning = true
+        sbxOpSeq += 1
+        let sseq = sbxOpSeq
+        DispatchQueue.main.asyncAfter(deadline: .now() + 25.0) { [weak self] in
+            guard let self, self.sbxOpSeq == sseq, self.sbxrunning else { return }
+            self.sbxrunning = false
+            self.sbxfailed = true
+            self.logmsg("\nsandbox escape timed out after 25s\n")
+            completion?(false)
+        }
 
         sbx_setlogcallback(laramgr.sbxlogcallback)
 
         DispatchQueue.global(qos: .userInitiated).async { [weak self] in
             let r = sbx_escape(ds_get_our_proc())
             DispatchQueue.main.async {
-                guard let self else { return }
+                guard let self, self.sbxOpSeq == sseq else { return }
                 self.sbxready = (r == 0)
                 if self.sbxready {
                     self.sbxfailed = false

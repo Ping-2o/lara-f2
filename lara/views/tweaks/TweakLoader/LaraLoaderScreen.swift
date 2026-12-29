@@ -35,9 +35,7 @@ struct LaraLoaderScreen: View {
 
     private func open() {
         do {
-            let directory = URL.applicationSupportDirectory.appendingPathComponent("TweakLoader")
-            let host = LaraTweakHost(runner: LaraSpringBoard(mgr: .shared))
-            session = try TweakCore.LoaderSession(host: host, directory: directory)
+            session = try LaraTweakAutoApply.shared.sharedSession()
             error = nil
         } catch {
             self.error = error.localizedDescription

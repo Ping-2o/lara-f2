@@ -152,6 +152,7 @@ struct lara: App {
                     }
                 }
                 iconthememgr.startPendingFixupIfPossible()
+                LaraTweakAutoApply.shared.start()
                 // beautiful name root
                 // thanks
                 mgr.hasOffsets = emergencyfixfunctiontobereplacedlateronquestionmark()
