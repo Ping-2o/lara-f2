@@ -179,6 +179,9 @@ struct lara: App {
                 }
                 iconthememgr.startPendingFixupIfPossible()
                 LaraTweakAutoApply.shared.start()
+                if UserDefaults.standard.bool(forKey: "keepAlive") && !kaenabled {
+                    toggleka()
+                }
                 if UserDefaults.standard.bool(forKey: "locationKeepAlive") {
                     LaraLocationKeepAlive.shared.start(reason: "launch")
                 } else {
@@ -601,12 +604,10 @@ struct lara: App {
     }
 
     private var backgroundKeepAliveActive: Bool {
-        if kaenabled || LaraLocationKeepAlive.shared.running { return true }
-        if UserDefaults.standard.bool(forKey: "locationKeepAlive") {
-            let status = LaraLocationKeepAlive.shared.authorizationStatus
-            return status == .authorizedWhenInUse || status == .authorizedAlways || status == .notDetermined
-        }
-        return false
+        // Only skip suspend/resume when something is actually keeping the process alive.
+        // "When In Use" location is NOT enough in background and must use normal
+        // v1.1.0 suspend+resume path, otherwise RemoteCall can be left stale/stuck.
+        kaenabled || LaraLocationKeepAlive.shared.backgroundEffective
     }
 
     private func handleScenePhase(_ phase: ScenePhase) {

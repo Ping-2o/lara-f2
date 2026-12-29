@@ -21,6 +21,12 @@ final class LaraLocationKeepAlive: NSObject, ObservableObject, CLLocationManager
     @Published var authorizationStatus: CLAuthorizationStatus = .notDetermined
     @Published var lastMessage: String?
 
+    /// True only when location updates are expected to survive backgrounding.
+    /// "When In Use" is not enough for background suspension safety.
+    var backgroundEffective: Bool {
+        running && authorizationStatus == .authorizedAlways
+    }
+
     private let manager: CLLocationManager
     private var wantsRun = false
     private var didRequestAlways = false
