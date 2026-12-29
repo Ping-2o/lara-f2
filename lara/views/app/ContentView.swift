@@ -33,7 +33,7 @@ struct ContentView: View {
                 DebugSection
                 InlineLogsView()
             }
-            .navigationTitle("larapizdaios2")
+            .navigationTitle("larapizdaios2 hotfix")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -108,7 +108,7 @@ struct ContentView: View {
         } header: {
             HeaderLabel(text: "Фон / Keep Alive", icon: "location.fill")
         } footer: {
-            Text("Пока включено — larapizdaios2 продолжает работать на домашнем экране и в блокировке, а возврат в приложение не зависает. Нажми «Стоп», чтобы остановить удержание.")
+            Text("Пока включено — larapizdaios2 hotfix продолжает работать на домашнем экране и в блокировке, а возврат в приложение не зависает. Нажми «Стоп», чтобы остановить удержание.")
         }
     }
 

@@ -374,7 +374,7 @@ class Logger: ObservableObject {
         
         let formatter = DateFormatter()
         formatter.dateFormat = "yyyy-MM-dd HH:mm:ss"
-        let separator = "larapizdaios2 started: \(formatter.string(from: Date()))"
+        let separator = "larapizdaios2 hotfix started: \(formatter.string(from: Date()))"
         self.logs = [separator]
         self.memoryChars = separator.utf8.count
         self.lastwasdivider = true

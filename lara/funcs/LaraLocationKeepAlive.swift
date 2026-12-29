@@ -64,7 +64,7 @@ final class LaraLocationKeepAlive: NSObject, ObservableObject, CLLocationManager
     }
 
     private func deniedMessage() -> String {
-        return "Геолокация запрещена. Разреши: Настройки → larapizdaios2 → Геопозиция."
+        return "Геолокация запрещена. Разреши: Настройки → larapizdaios2 hotfix → Геопозиция."
     }
 
     func start(reason: String = "manual") {
