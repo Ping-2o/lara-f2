@@ -1,4 +1,4 @@
-/* lara-f2 — Tiếng Việt. Dịch từ English; thuật ngữ kỹ thuật (exploit, kernel, SpringBoard, respring, SBX, VFS, RemoteCall, ...) giữ nguyên. */
+/* lara-f2 — Tiếng Việt. Dịch từ English; thuật ngữ kỹ thuật (exploit, kernel, SpringBoard, respring, SBX, VFS, RemoteCall, MTE, ANE, ...) giữ nguyên. */
 "%@ Failed" = "%@ thất bại";
 "%d imported" = "Đã nhập %d";
 "(not loaded)" = "(chưa tải)";
@@ -304,7 +304,7 @@
 "Get the needed hashes for Pocket Poster without the need of a PC." = "Lấy các hash cần cho Pocket Poster mà không cần PC.";
 "GID (e.g. 501)" = "GID (vd. 501)";
 "Glitches" = "Nhiễu";
-"Go back to the homepage, click Run Exploit, and then click Initalize System." = "Quay lại trang chủ, nhấn Chạy exploit, rồi nhấn Khởi tạo hệ thống.";
+"Go back to the homepage, click Run Exploit, and then click Initialize System." = "Quay lại trang chủ, nhấn Chạy exploit, rồi nhấn Khởi tạo hệ thống.";
 "Go to Home" = "Về trang chủ";
 "Go to Root" = "Về thư mục gốc";
 "GPU Time" = "Thời gian GPU";
@@ -349,7 +349,7 @@
 "In Tabs" = "Trong tab";
 "In Toolbar" = "Trong thanh công cụ";
 "Information" = "Thông tin";
-"Initalize RemoteCall" = "Khởi tạo RemoteCall";
+"Initialize RemoteCall" = "Khởi tạo RemoteCall";
 "Initialize SBX first. This icon themer uses SBX-backed file reads and writes, then restores backups after the respring fixup." = "Hãy khởi tạo SBX trước. Trình đổi icon này đọc và ghi tệp qua SBX, rồi khôi phục bản sao lưu sau bước sửa khi respring.";
 "Initialize System" = "Khởi tạo hệ thống";
 "Initialize VFS" = "Khởi tạo VFS";
@@ -433,7 +433,7 @@
 "Metal HUD in All Apps" = "Metal HUD trong mọi ứng dụng";
 "MIG filter bypass" = "Vượt bộ lọc MIG";
 "MobileGestalt" = "MobileGestalt";
-"MobileGestalt is not vaild! Please restart the app." = "MobileGestalt không hợp lệ! Hãy khởi động lại ứng dụng.";
+"MobileGestalt is not valid! Please restart the app." = "MobileGestalt không hợp lệ! Hãy khởi động lại ứng dụng.";
 "Modifies launchd's disabled.plist via RemoteCall to prevent OTA update daemons from running. A reboot is required for changes to take effect." = "Sửa disabled.plist của launchd qua RemoteCall để ngăn daemon cập nhật OTA chạy. Cần khởi động lại để có hiệu lực.";
 "Modify Offsets" = "Sửa offsets";
 "Modifying MobileGestalt is INCREDIBLY DANGEROUS and may lead to your device getting bricked. Do NOT touch anything in here unless you are absoluetely sure you know what you are doing!" = "Sửa MobileGestalt thì CỰC KỲ NGUY HIỂM và có thể làm thiết bị thành cục gạch. ĐỪNG đụng vào thứ gì ở đây trừ khi đã hoàn toàn chắc chắn về việc mình đang làm!";
@@ -734,6 +734,7 @@
 "Writable" = "Có thể ghi";
 "write" = "ghi";
 "Your apps should now function properly." = "App của bạn giờ sẽ chạy bình thường.";
+
 // Cyanide/Fluidity port navigation
 "Cyanide Ports" = "Bản port Cyanide";
 "Home / SpringBoard / Lock Screen" = "Màn hình chính / SpringBoard / Màn hình khóa";
@@ -767,3 +768,13 @@
 "Emoji font overwrite refused for safety" = "Đã từ chối ghi đè font emoji vì lý do an toàn";
 "Fetch Signed Profile" = "Lấy profile đã ký";
 "Fetching Signed Profile..." = "Đang lấy profile đã ký...";
+"Camera Tweaks" = "Tweak camera";
+"Animation Tweaks" = "Tweak hoạt ảnh";
+"System Tweaks" = "Tweak hệ thống";
+"Flag Flipper" = "Công tắc tính năng";
+"Tweak Loader" = "Trình nạp tweak";
+"VFS only (skips sandbox escape)" = "Chỉ VFS (bỏ qua sandbox escape)";
+"MTE hardware detected: socket-carrier-only mode; ANE DMA disabled." = "Phát hiện phần cứng MTE: chỉ dùng chế độ socket carrier; đã tắt ANE DMA.";
+"MTE hardware: socket carrier required (ANE fallback refused) — see log" = "Phần cứng MTE: cần socket carrier (đã từ chối ANE fallback) — xem nhật ký";
+"MTE hardware: ANE-direct fallback active (socket carrier unavailable; sealed templates verified)." = "Phần cứng MTE: ANE-direct fallback đang chạy (không có socket carrier; đã xác minh sealed templates).";
+"Profile/template invariant validation failed — see log" = "Kiểm tra bất biến profile/template thất bại — xem nhật ký";
