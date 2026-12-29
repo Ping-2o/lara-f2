@@ -168,7 +168,7 @@ struct CyanideHomeShortcuts: AppShortcutsProvider {
         AppShortcut(intent: LaraAutoStartIntent(),
                     phrases: ["Auto start \(.applicationName)", "Автозапуск \(.applicationName)"],
                     shortTitle: "Auto Start",
-                    systemImageName: "bolt.fill"),
+                    systemImageName: "bolt.fill")
         AppShortcut(intent: CarPlayWithoutSiriIntent(),
                     phrases: ["Lift CarPlay lock-out with \(.applicationName)"],
                     shortTitle: "CarPlay without Siri",
