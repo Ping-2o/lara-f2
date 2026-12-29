@@ -756,7 +756,7 @@
 					"IOKit",
 					"-lcompression",
 				);
-				MARKETING_VERSION = 1.1.0-larapizdaios2-hotfix;
+				MARKETING_VERSION = 1.1.0-larapizdaiosHotfix2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.roooot.lara;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;
@@ -814,7 +814,7 @@
 					"IOKit",
 					"-lcompression",
 				);
-				MARKETING_VERSION = 1.1.0-larapizdaios2-hotfix;
+				MARKETING_VERSION = 1.1.0-larapizdaiosHotfix2;
 				PRODUCT_BUNDLE_IDENTIFIER = com.roooot.lara;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				STRING_CATALOG_GENERATE_SYMBOLS = YES;

@@ -272,7 +272,7 @@ struct AutoInitView: View {
                     Image(systemName: "bolt.shield.fill")
                         .font(.system(size: 44, weight: .semibold))
                         .foregroundStyle(.white)
-                    Text("larapizdaios2 hotfix")
+                    Text("larapizdaiosHotfix2")
                         .font(.largeTitle.bold())
                         .foregroundStyle(.white)
                     Text("автозапуск v1.1.0 · build patch")
@@ -366,7 +366,7 @@ struct AutoInitView: View {
 
 @available(iOS 16.0, *)
 struct LaraAutoStartIntent: AppIntent {
-    static var title: LocalizedStringResource = "Auto Start larapizdaios2 hotfix"
+    static var title: LocalizedStringResource = "Auto Start larapizdaiosHotfix2"
     static var description = IntentDescription("Runs Run Exploit, Initialize System and Initialize RemoteCall, then restores saved tweaks.")
     static var openAppWhenRun: Bool = true
 
@@ -375,6 +375,6 @@ struct LaraAutoStartIntent: AppIntent {
             gAutoStartRequestedByURL = true
             NotificationCenter.default.post(name: .laraAutoStartRequested, object: nil)
         }
-        return .result(dialog: "Автозапуск larapizdaios2 hotfix запущен.")
+        return .result(dialog: "Автозапуск larapizdaiosHotfix2 запущен.")
     }
 }

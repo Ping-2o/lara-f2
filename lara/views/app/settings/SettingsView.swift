@@ -273,7 +273,7 @@ struct SettingsView: View {
                 Section(header: HeaderLabel(text: "Shortcuts / Команды", icon: "square.stack.3d.up")) {
                     Text("Автозапуск из приложения «Команды» (Shortcuts):")
                         .font(.subheadline.weight(.semibold))
-                    Text("1. Открой «Команды» → «Автоматизация» → «Новая автоматизация».\n2. Выбери триггер, например «При разблокировке iPhone» или «При подключении к питанию».\n3. Добавь действие «Открыть URL-адреса» и вставь: lara://autostart\n4. Включи «Не спрашивать перед запуском».\n\nЛибо добавь действие приложения «Auto Start larapizdaios2 hotfix» из списка действий «Команд».")
+                    Text("1. Открой «Команды» → «Автоматизация» → «Новая автоматизация».\n2. Выбери триггер, например «При разблокировке iPhone» или «При подключении к питанию».\n3. Добавь действие «Открыть URL-адреса» и вставь: lara://autostart\n4. Включи «Не спрашивать перед запуском».\n\nЛибо добавь действие приложения «Auto Start larapizdaiosHotfix2» из списка действий «Команд».")
                         .font(.footnote)
                         .foregroundColor(.secondary)
                     Button {
@@ -281,7 +281,7 @@ struct SettingsView: View {
                     } label: {
                         Label("Скопировать lara://autostart", systemImage: "doc.on.doc")
                     }
-                    Text("После срабатывания откроется larapizdaios2 hotfix, сами выполнятся Run Exploit → Initialize System → Initialize RemoteCall и вернутся сохранённые твики.")
+                    Text("После срабатывания откроется larapizdaiosHotfix2, сами выполнятся Run Exploit → Initialize System → Initialize RemoteCall и вернутся сохранённые твики.")
                         .font(.caption)
                         .foregroundColor(.secondary)
                 }
