@@ -191,7 +191,9 @@ struct lara: App {
                                         print("[diag] exploit failed")
                                     }
                                     fflush(stdout)
-                                    DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit(success ? 0 : 1) }
+                                    mgr.teardownForLifecycle(reason: "diagclean-done",
+                                                             completion: { exit(success ? 0 : 1) },
+                                                             reinitAfter: false, waitSeconds: 10)
                                     return
                                 }
                                 if CommandLine.arguments.contains("-holdrc") {
