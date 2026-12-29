@@ -121,11 +121,13 @@ Deep dives:
 ### Localization (new in v1.0.17)
 
 * English remains the default and source language; all UI strings fall back to English.
-* **Simplified Chinese (`zh-Hans`)** and **Traditional Chinese (`zh-Hant`)** localizations
-  shipped as standard `Localizable.strings` resources (735 entries each; covers main screen,
+* **Simplified Chinese (`zh-Hans`)**, **Traditional Chinese (`zh-Hant`)**, and **Vietnamese (`vi`)**
+  localizations shipped as standard `Localizable.strings` resources (covers main screen,
   Settings/About/Credits, alerts, status/progress messages, tweak sections, labels, warnings).
+  Vietnamese is translated from English; kernel, exploit, SpringBoard, respring, SBX, VFS,
+  RemoteCall, and similar terms stay in English.
 * **Settings → Language** picker: Follow System (default), English, 简体中文 (Simplified
-  Chinese), 繁體中文 (Traditional Chinese). The choice is stored in `AppleLanguages` and
+  Chinese), 繁體中文 (Traditional Chinese), Tiếng Việt. The choice is stored in `AppleLanguages` and
   takes effect after restarting lara; removing it restores system-language selection.
 * Probe/log format strings and binary markers are untouched; no upstream exploit-name
   strings are present in source or binary.
@@ -168,7 +170,7 @@ lara/
     Logger.swift, zipmgr.swift, tweaks/
   views/                        SwiftUI screens (app, tweaks, file manager, settings)
   PartyUI/                      reusable UI components
-  en.lproj / zh-Hans.lproj / zh-Hant.lproj   Localizable.strings (English, Simplified, Traditional)
+  en.lproj / zh-Hans.lproj / zh-Hant.lproj / vi.lproj   Localizable.strings (English, Simplified, Traditional, Vietnamese)
 docs/                           EXPLOITATION, POST_EXPLOIT_SBX_VFS, LIBKRW_API, REMOTECALL, ...
 scripts/, lara.xcodeproj        build files
 ```
