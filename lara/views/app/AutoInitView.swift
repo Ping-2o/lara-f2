@@ -103,7 +103,7 @@ final class AutoInitModel: ObservableObject {
                 detail = "Разреши геолокацию для работы в фоне…"
                 var waited = 0
                 while loc.authorizationStatus == .notDetermined && waited < 300 && !Task.isCancelled {
-                    await sleep(0.2)
+                    await sleep(0.1)
                     waited += 1
                 }
                 guard !Task.isCancelled else { return }
@@ -128,7 +128,7 @@ final class AutoInitModel: ObservableObject {
             }
             var waited = 0
             while profileRefreshResult == nil && waited < 60 && !Task.isCancelled {
-                await sleep(0.3)
+                await sleep(0.15)
                 waited += 1
             }
             guard !Task.isCancelled else { return }
@@ -148,7 +148,7 @@ final class AutoInitModel: ObservableObject {
                 offsets_init()
                 mgr.profileReady = lara_profile_ready()
                 mgr.run()
-                await sleep(0.35)
+                await sleep(0.15)
             }
             let deadline = Date().addingTimeInterval(240)
             while !mgr.dsready && mgr.dsrunning && Date() < deadline && !Task.isCancelled {
@@ -156,7 +156,7 @@ final class AutoInitModel: ObservableObject {
                 let status = mgr.dsstatus.isEmpty ? "Запуск эксплойта…" : mgr.dsstatus
                 detail = "\(status) (\(pct)%)"
                 progress = 0.15 + 0.4 * max(0, min(1, mgr.dsprogress))
-                await sleep(0.3)
+                await sleep(0.15)
             }
             guard !Task.isCancelled else { return }
             if !mgr.dsready && mgr.dsrunning {
@@ -177,10 +177,10 @@ final class AutoInitModel: ObservableObject {
         if !mgr.vfsready {
             detail = "Initialize System: VFS…"
             if !mgr.vfsrunning { mgr.vfsinit() }
-            await sleep(0.25)
+            await sleep(0.1)
             var waited = 0
             while mgr.vfsrunning && waited < 300 && !Task.isCancelled {
-                await sleep(0.3)
+                await sleep(0.15)
                 waited += 1
             }
             guard !Task.isCancelled else { return }
@@ -193,10 +193,10 @@ final class AutoInitModel: ObservableObject {
         if !mgr.sbxready {
             detail = "Initialize System: Sandbox escape…"
             if !mgr.sbxrunning { mgr.sbxescape() }
-            await sleep(0.25)
+            await sleep(0.1)
             var waited = 0
             while mgr.sbxrunning && waited < 240 && !Task.isCancelled {
-                await sleep(0.3)
+                await sleep(0.15)
                 waited += 1
             }
             guard !Task.isCancelled else { return }
@@ -223,10 +223,10 @@ final class AutoInitModel: ObservableObject {
                         }
                     }
                 }
-                await sleep(0.35)
+                await sleep(0.15)
                 var waited = 0
                 while mgr.rcrunning && !mgr.rcready && waited < 300 && !Task.isCancelled {
-                    await sleep(0.3)
+                    await sleep(0.15)
                     waited += 1
                 }
                 guard !Task.isCancelled else { return }
@@ -237,7 +237,7 @@ final class AutoInitModel: ObservableObject {
                     lastError = "RemoteCall завис."
                 }
                 if mgr.rcrunning { break }
-                if attempt == 1 { await sleep(1.0) }
+                if attempt == 1 { await sleep(0.5) }
             }
             guard mgr.rcready else {
                 fail(lastError)
