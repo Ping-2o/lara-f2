@@ -149,7 +149,7 @@ enum DebTweakBuilder {
         writeOct(size, at: 124, len: 12) // size
         writeOct(0, at: 136, len: 12)    // mtime
         for i in 148..<156 { block[i] = 32 } // checksum field spaces
-        block[156] = UInt8(ascii: String(type).first ?? "0")
+        block[156] = type.asciiValue ?? 48
         write("ustar", at: 257, len: 5)
         block[262] = 0
         write("00", at: 263, len: 2)
