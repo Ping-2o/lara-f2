@@ -1,0 +1,76 @@
+name: PR demo IPA
+
+on:
+  push:
+    branches:
+      - "investigate/**"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-demo-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-demo:
+    name: Build demo IPA
+    runs-on: macos-26
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+
+      - name: Set up Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      - name: Show toolchain
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Install ldid and xcpretty
+        run: brew install ldid xcbeautify
+
+      - name: Build IPA
+        shell: bash
+        run: |
+          set -euo pipefail
+          chmod +x scripts/build_ipa.sh
+          ./scripts/build_ipa.sh 2>&1 | tee build-action.log
+
+      - name: Verify and describe artifact
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -s build/lara.ipa
+          /usr/bin/shasum -a 256 build/lara.ipa > build/lara.ipa.sha256
+          {
+            echo "Repository: ${GITHUB_REPOSITORY}"
+            echo "Ref: ${GITHUB_REF}"
+            echo "Commit: ${GITHUB_SHA}"
+            echo "Workflow run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+            echo
+            echo "Artifact: lara.ipa"
+            echo "Packaging: ad-hoc ldid signature; not App Store signed."
+            echo "This is a diagnostic/demo build of the PR branch, not a claim that the ANE lifecycle issue is fixed."
+            echo "Use only on hardware you own and are authorized to test. Kernel R/W experiments can panic or corrupt a device."
+          } > build/BUILD-INFO.txt
+
+      - name: Upload demo IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: lara-f2-pr-demo-${{ github.run_number }}-${{ github.sha }}
+          path: |
+            build/lara.ipa
+            build/lara.ipa.sha256
+            build/BUILD-INFO.txt
+            build-action.log
+          if-no-files-found: error
+          retention-days: 14
