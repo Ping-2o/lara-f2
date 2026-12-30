@@ -43,6 +43,32 @@ The source maps profile subtype 4 to H13 and enables compiler-clone transport fo
 
 Repeated unique model/package identifiers, together with ANE compiler retention and incomplete cleanup of failed attempts, may leave purgeable or retained ANE-side artifacts in protected system storage. The reports in #93 and #222 are consistent with that possibility, but they do not independently prove it.
 
+
+## Diagnostic instrumentation now on the investigation branch
+
+The branch also adds verbose-only `[ANE-DIAG]` events in `libkrw.m`. They are observational and do not change load, retry, or unload decisions.
+
+The normal `ds_run()` path enables verbose logging (except for a few quiet probe modes), so the new events should appear in the normal exploit log. Each event includes:
+
+- transport label (`direct` or `clone`);
+- model key where available, plus the Objective-C model pointer for correlating later unload events;
+- event result;
+- cumulative successful/attempted/failed direct loads, clone attempts/compiles/loads, and unload outcomes.
+
+Useful event names include `direct-attempt`, `direct-success`, `direct-load-failure`, `clone-attempt`, `clone-compile`, `clone-compile-success`, `clone-compile-failure`, `clone-load-success`, `clone-load-failure`, `unload-attempt`, `unload-success`, and `unload-failure`.
+
+The clone compiler model is logged separately from the precompiled model that is loaded. This is intentional: they have different keys and object identities, and the source currently does not demonstrate a compiler-model unload call.
+
+### Suggested low-risk collection procedure
+
+1. Build this branch in a disposable test environment; do not install it over the only working exploit build.
+2. Record free storage and System Data before launching Lara. Save the full app log.
+3. Perform one ordinary initialization and a small, fixed number of operations; avoid stress loops.
+4. Save the log and compare each `[ANE-DIAG]` model pointer/key from creation through unload. Count load successes versus unload successes and failures.
+5. Stop Lara and let iOS idle/maintain storage before recording the next storage snapshot. Record whether System Data changes after idle time separately from the in-session change.
+
+Do not post logs containing private device identifiers or unrelated personal data. No device-side run has yet been performed for this branch, and no build has yet been validated on a device.
+
 ## Why this branch does not yet add an unload/purge patch
 
 The ANE interfaces involved are private and the source does not establish the supported lifecycle for an ANECIR compiler model. Calling an unload method with guessed options, reusing a model key for different model contents, or invoking undocumented daemon purge selectors could corrupt ANE state or break subsequent exploit attempts. Deleting a guessed system cache directory is also not an acceptable fix.
