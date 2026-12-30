@@ -35,8 +35,8 @@ jobs:
           xcodebuild -version
           swift --version
 
-      - name: Install ldid and xcpretty
-        run: brew install ldid xcbeautify
+      - name: Install build tools
+        run: brew install ldid xcpretty
 
       - name: Build IPA
         shell: bash
