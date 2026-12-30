@@ -55,6 +55,8 @@ The normal `ds_run()` path enables verbose logging (except for a few quiet probe
 - event result;
 - cumulative successful/attempted/failed direct loads, clone attempts/compiles/loads, and unload outcomes.
 
+A final `[ANE-DIAG] summary` line is emitted when `krw_fini()` runs, reporting the cumulative counters in one record. If cleanup returns early because a carrier or Terminus cleanup remains pending, the summary is still emitted before that early return. Counters remain process-local and only count events while verbose logging is enabled.
+
 Useful event names include `direct-attempt`, `direct-success`, `direct-load-failure`, `clone-attempt`, `clone-compile`, `clone-compile-success`, `clone-compile-failure`, `clone-load-success`, `clone-load-failure`, `unload-attempt`, `unload-success`, and `unload-failure`.
 
 The clone compiler model is logged separately from the precompiled model that is loaded. This is intentional: they have different keys and object identities, and the source currently does not demonstrate a compiler-model unload call.
