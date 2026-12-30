@@ -52,6 +52,8 @@ struct TweaksView: View {
                 .disabled(!mgr.rcready)
             NavigationLink("Liquid Glass", destination: LiquidGlassView())
                 .disabled(!mgr.vfsready)
+            NavigationLink("Glass Control", destination: GlassControlView(mgr: mgr))
+                .disabled(!mgr.rcready)
             NavigationLink("SpringBoard Customizer", destination: SpringBoardView(mgr: mgr))
                 .disabled(!mgr.vfsready)
             NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
