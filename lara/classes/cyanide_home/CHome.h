@@ -63,6 +63,13 @@ const CHSBMatItem *ch_sbmat_items(void);
 bool ch_sbmat_apply(NSDictionary<NSString *, NSDictionary *> *config, NSString **why);
 bool ch_sbmat_apply_saved(char *whyOut, size_t whyLen);
 
+// Glass Control
+extern NSString * const kCHGlassConfigKey;
+void ch_glass_probe_dock(void);
+bool ch_glass_apply(NSDictionary<NSString *, id> *config, NSString **why);
+bool ch_glass_apply_saved(char *whyOut, size_t whyLen);
+void ch_glass_exit_springboard(void);
+
 typedef void (^CHLayoutProgressHandler)(int pagesDone, int pagesTotal,
                                         int iconsDone, int iconsTotal);
 
