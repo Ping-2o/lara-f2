@@ -47,6 +47,21 @@ struct TweaksView: View {
     }
 
     @ViewBuilder private var deviceTools: some View {
+        Section(header: HeaderLabel(text: "Jinsb", icon: "puzzlepiece.extension.fill")) {
+            NavigationLink(destination: JinsbView(mgr: mgr)) {
+                Label {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Jinsb 2.1.1").font(.headline)
+                        Text("Sources, tweaks, prefs and SpringBoard injection in jinsb's own runtime")
+                            .font(.subheadline).foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "puzzlepiece.extension.fill")
+                }
+                .frame(minHeight: 52)
+            }
+        }
+
         Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
             NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
                 .disabled(!mgr.rcready)
