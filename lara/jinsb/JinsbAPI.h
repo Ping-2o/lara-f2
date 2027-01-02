@@ -1,5 +1,5 @@
 //  JinsbAPI.h
-//  Swift-facing entry points for the vendored jinsb 2.6.0/main runtime.
+//  Swift-facing entry points for the vendored jinsb 2.7.0/main runtime.
 //  The implementation forwards to jinsb's own Sources/Script/Prefs/Bridge code.
 
 #import <Foundation/Foundation.h>
@@ -19,7 +19,7 @@ void jinsb_log_clear(void);
 NSString *jinsb_eval(NSString *code);
 NSString *jinsb_hook_stats(void);
 
-// Sources (jinsb repo.json format; 2.6.0 search/updates/Update All).
+// Sources (jinsb repo.json format; 2.7.0 search/updates/Update All).
 NSArray<NSDictionary<NSString *, id> *> *jinsb_sources_all(void);
 NSString * _Nullable jinsb_sources_add(NSString *url);
 void jinsb_sources_remove(NSString *url);
@@ -40,6 +40,10 @@ BOOL jinsb_script_start(NSString *identifier);
 void jinsb_script_set_active(NSString *identifier, BOOL active);
 BOOL jinsb_script_is_running(NSString *identifier);
 BOOL jinsb_script_is_loaded(NSString *identifier);
+BOOL jinsb_app_is_running(NSString *bundle);
+BOOL jinsb_app_is_entering(void);
+void jinsb_app_inject(NSString *bundle, void (^done)(NSString * _Nullable error));
+NSArray<NSDictionary<NSString *, id> *> *jinsb_app_tweaks(NSString *bundle);
 BOOL jinsb_tweak_on(NSString *identifier);
 void jinsb_tweak_set(NSString *identifier, BOOL on);
 BOOL jinsb_tweak_fits(NSString *identifier);

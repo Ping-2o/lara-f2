@@ -1,9 +1,10 @@
 //  JinsbAPI.m
-//  Swift-facing wrapper around the vendored jinsb 2.6.0/main runtime.
+//  Swift-facing wrapper around the vendored jinsb 2.7.0/main runtime.
 
 #import "JinsbAPI.h"
 #import "JinsbSupport.h"
 #import "Bridge.h"
+#import "AppInject.h"
 #import "Inject.h"
 #import "Kernel.h"
 #import "Prefs.h"
@@ -189,9 +190,13 @@ NSArray<NSString *> *jinsb_sources_waiting(void) { return sources_waiting(); }
 NSArray<NSDictionary<NSString *, id> *> *jinsb_sources_installed(void) { return sources_installed(); }
 NSDictionary<NSString *, id> * _Nullable jinsb_installed_package(NSString *identifier) { return sources_installed_package(identifier); }
 BOOL jinsb_script_start(NSString *identifier) { return script_start(identifier); }
-void jinsb_script_set_active(NSString *identifier, BOOL active) { script_set_active(identifier, active); }
-BOOL jinsb_script_is_running(NSString *identifier) { return script_is_running(identifier); }
-BOOL jinsb_script_is_loaded(NSString *identifier) { return script_is_loaded(identifier); }
+void jinsb_script_set_active(NSString *identifier, BOOL active) { tweak_script_set_active(identifier, active); }
+BOOL jinsb_script_is_running(NSString *identifier) { return tweak_script_is_running(identifier); }
+BOOL jinsb_script_is_loaded(NSString *identifier) { return tweak_script_is_loaded(identifier); }
+BOOL jinsb_app_is_running(NSString *bundle) { return app_is_running_tweaks(bundle); }
+BOOL jinsb_app_is_entering(void) { return app_is_entering(); }
+void jinsb_app_inject(NSString *bundle, void (^done)(NSString *)) { app_inject(bundle, done); }
+NSArray<NSDictionary<NSString *, id> *> *jinsb_app_tweaks(NSString *bundle) { return app_tweaks(bundle); }
 BOOL jinsb_tweak_on(NSString *identifier) { return rl_tweak_on(identifier); }
 void jinsb_tweak_set(NSString *identifier, BOOL on) { rl_tweak_set(identifier, on); }
 BOOL jinsb_tweak_fits(NSString *identifier) { return rl_tweak_fits(identifier); }

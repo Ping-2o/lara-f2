@@ -1,4 +1,4 @@
-// Derived from 34306/jinsb 2.6.0/main (b16602c, 2027-01-02); adapted for lara-f2:
+// Derived from 34306/jinsb 2.7.0/main (7738c90, 2027-01-02); adapted for lara-f2:
 // vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 //  LastCall.m - see LastCall.h.
 #import "LastCall.h"

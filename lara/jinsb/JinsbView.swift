@@ -244,6 +244,7 @@ struct JinsbView: View {
         waiting = jinsb_sources_waiting()
         stayOn = jinsb_resident_wanted()
         ready = jinsb_bridge_ready()
+        JinsbAppTweaks.shared.refreshState()
         reloadToken += 1
     }
 }

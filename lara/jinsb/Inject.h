@@ -1,3 +1,5 @@
+// Derived from 34306/jinsb 2.7.0/main (7738c90, 2027-01-02); adapted for lara-f2:
+// vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 // Inject.h - bootstrap of the SpringBoard call channel (Inject.m)
 #import <Foundation/Foundation.h>
 #include <mach/mach.h>
@@ -20,3 +22,5 @@ void inject_set_target(NSString *executable, NSString *bundle, NSString *contain
 int inject_app_channel(void);               // after the kernel session, once the app is opened: 0 = channel and exception port stand
 int inj_target_alive(void);                 // 0 = the app's process has ended
 NSString *inj_target_bundle(void);          // nil = SpringBoard
+extern volatile int g_inj_stopping;
+void inject_reset(void);                    // tears down this engine's channels and target state for slot reuse

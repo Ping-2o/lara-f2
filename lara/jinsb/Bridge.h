@@ -1,4 +1,4 @@
-// Derived from 34306/jinsb 2.6.0/main (b16602c, 2027-01-02); adapted for lara-f2:
+// Derived from 34306/jinsb 2.7.0/main (7738c90, 2027-01-02); adapted for lara-f2:
 // vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 // Bridge.h - Objective-C bridge into SpringBoard on top of the call pumps (Bridge.m), the tweak runtime (TweakRT.m)
 // and the hook engine (Hook.m).
@@ -79,6 +79,9 @@ void     rl_tweak_set(NSString *name, BOOL on);
 
 // ---- life cycle ----
 int  rl_start(void);                         // after inject_bootstrap() / inject_local(): exception thread, hooks, tweaks
+void rl_engine_reset(void);                  // tears down an AppEngine slot so it can be reused for another app
+void rl_hooks_reset(void);                   // Hook.m: joins dead-man thread and frees gate/hook state
+void rl_tweakrt_reset(void);                 // TweakRT.m: clears cached remote ivar/method/gone tables
 extern int g_rl_ready;
 void rl_log(NSString *format, ...);
 

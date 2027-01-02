@@ -1,11 +1,12 @@
-jinsb 2.1.1 runtime in lara-f2
+jinsb 2.7.0 runtime in lara-f2
 ================================
 
-Source: https://github.com/34306/jinsb (jinsb 2.6.0 / main, commit b16602c, 2027-01-02; 2.6.0 tag 388ee8c)
+Source: https://github.com/34306/jinsb (jinsb 2.7.0 / main, commit 7738c90, 2027-01-02)
 Author: 34306 — https://github.com/34306
 
 The runtime under lara/jinsb/ (script engine, hook/bridge/pump, sources,
-preferences, resident engine and crash attribution) is adapted from jinsb
-2.6.0 / main for lara-f2's Tweaks tab (initial port PR #310 from 2.1.1; updated
-in v2.1.2), with lara-f2 adaptations documented in lara/jinsb/README.md. All
-credit for the jinsb runtime goes to 34306 and the jinsb contributors.
+preferences, resident engine, crash attribution and the AppEngine app-tweak
+injection) is adapted from jinsb 2.7.0 / main for lara-f2's Tweaks tab
+(initial port PR #310 from 2.1.1; updated to 2.7.0), with lara-f2 adaptations
+documented in lara/jinsb/README.md. All credit for the jinsb runtime goes to
+34306 and the jinsb contributors.

@@ -1,5 +1,5 @@
 //  JinsbSupport.m
-//  Glue for the vendored jinsb 2.6.0/main runtime.
+//  Glue for the vendored jinsb 2.7.0/main runtime.
 
 #import "JinsbSupport.h"
 #import "Bridge.h"
@@ -75,17 +75,9 @@ NSArray<NSString *> *jinsb_cylinder_options(void) {
     return @[ @"Cube" ];
 }
 
-// Sources.m installs script packages and asks whichever engine owns the
-// package to start or stop it.  In this port that is always SpringBoard's
-// JavaScript engine (Script.m); the multi-app AppEngine variants are not built.
-void tweak_script_set_active(NSString *identifier, BOOL on) {
-    script_set_active(identifier, on);
-}
-
-BOOL tweak_script_is_running(NSString *identifier) {
-    return script_is_running(identifier);
-}
-
-BOOL tweak_script_is_loaded(NSString *identifier) {
-    return script_is_loaded(identifier);
+// App tweaks run in the target app's engine (AppInject.m); lara keeps its
+// process alive with the audio keep-alive while an app engine is active.
+void keep_app_entered(NSString *bundle, int pid) {
+    (void)bundle;
+    (void)pid;
 }

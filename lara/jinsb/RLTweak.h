@@ -1,4 +1,4 @@
-// Derived from 34306/jinsb 2.6.0/main (b16602c, 2027-01-02); adapted for lara-f2:
+// Derived from 34306/jinsb 2.7.0/main (7738c90, 2027-01-02); adapted for lara-f2:
 // vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 // RLTweak.h - force-included at the top of every tweak source compiled for this app (tools/add_tweak.sh).
 // The tweak's code runs in this app, the objects it works on live in SpringBoard. Classes are redirected by the

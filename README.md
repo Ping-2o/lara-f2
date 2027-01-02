@@ -56,7 +56,7 @@
 * **Full post-exploit toolkit** — Initialize System (VFS + SBX escape), RemoteCall on
   SpringBoard, File Manager (namecache), APFS, App Decrypt, OTA/ScreenTime, and the
   customization/tweak collection.
-* **Tweaks tab with jinsb 2.6.0 runtime** — sources search, updates, crash attribution,
+* **Tweaks tab with jinsb 2.7.0 runtime** — sources search, updates, crash attribution,
   resident SpringBoard tweaks ("Stay without lara"), script API (`setPref`, `traffic`,
   `post`), plus Cyanide/Fluidity/Cylinder ports, Saved Tweaks, Effects & Customization and
   RepoTweaks/QuickLoader JS tweaks.
@@ -129,7 +129,7 @@ read-only Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
              ┌────────────────────────────┼────────────────────────────┐
              ▼                            ▼                            ▼
     Initialize System              RemoteCall (SpringBoard)      Tweaks / File Manager
-    VFS overwrite + SBX escape     synthetic worker / socket     jinsb 2.6.0 runtime,
+    VFS overwrite + SBX escape     synthetic worker / socket     jinsb 2.7.0 runtime,
     namecache · APFS · decrypt     TRO swap / JOP-disable        Cyanide/Fluidity/
     OTA · ScreenTime                                              Cylinder ports
 ```
@@ -186,7 +186,7 @@ read-only Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
 * MobileGestalt editor, SystemColor Patcher, Show Hidden Icons, App Decrypt, JIT Enabler
 * 3 App Bypass, Unblacklist, VarClean, Custom Overwrite, OTA Updates, Screen Time, Extra Tools
 * DarkBoard (experimental, marked Broken/disabled)
-* **Tweaks tab (jinsb 2.6.0 runtime)** — script tweaks with sources search, updates/Update
+* **Tweaks tab (jinsb 2.7.0 runtime)** — script tweaks with sources search, updates/Update
   All, crash attribution, resident SpringBoard execution ("Stay without lara"), `setPref`,
   `traffic`, `post`; plus Cyanide/Fluidity/Cylinder ports. Credits:
   jinsb by **34306** ([https://github.com/34306](https://github.com/34306)).
@@ -334,7 +334,7 @@ lara/
     pe/sbx.m, pe/vfs.m, pe/vnode.m, pe/apfs.m   post-exploit SBX/VFS/namecache/APFS
     decrypt.h/.m, TaskRop/      App Decrypt, RemoteCall helpers
     ota.m, screentime.m         disabled.plist via VFS
-  jinsb/                        adapted jinsb 2.6.0 runtime (scripts, sources, resident,
+  jinsb/                        adapted jinsb 2.7.0 runtime (scripts, sources, resident,
                                 bridge/inject, hooks, prefs) + NOTICE_jinsb.txt
   classes/
     laramgr.swift               UI manager: exploit run, VFS/SBX/RemoteCall, lifecycle
@@ -384,7 +384,7 @@ scripts/, lara.xcodeproj, ipabuild.sh      build files
   notice: `lara/classes/fluidity/NOTICE_Fluidity.txt`. AGPL-3.0 and GPL-3.0 are compatible
   under AGPL-3.0 section 13.
 * **jinsb** — Tweaks-tab runtime updated to [34306/jinsb](https://github.com/34306/jinsb)
-  **2.6.0 / main** (author **34306**, [https://github.com/34306](https://github.com/34306)):
+  **2.7.0 / main** (author **34306**, [https://github.com/34306](https://github.com/34306)):
   script engine, hook/bridge/pump, sources/prefs/resident runtime. Notice:
   `lara/jinsb/NOTICE_jinsb.txt`; adaptation notes: `lara/jinsb/README.md`.
 * **Glass Control** — Glasser Glass Control ported to SpringBoard tweaks by **Mr. Potato**

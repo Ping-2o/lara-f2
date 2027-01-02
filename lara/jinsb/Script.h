@@ -1,4 +1,4 @@
-// Derived from 34306/jinsb 2.6.0/main (b16602c, 2027-01-02); adapted for lara-f2:
+// Derived from 34306/jinsb 2.7.0/main (7738c90, 2027-01-02); adapted for lara-f2:
 // vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 //  Script.h - tweaks written in JavaScript (Script.m). They come from sources (Sources.m): this app cannot load
 //  native code it was not signed with, so a tweak that is installed at run time is a script. It works on SpringBoard
@@ -18,3 +18,5 @@ BOOL script_is_running(NSString *identifier);
 BOOL script_is_loaded(NSString *identifier);          // started in this run, on or off: its code stays until jinsb is closed
 // Runs a line of JavaScript in a scratch tweak named "console" (dev command "js") and returns the result as text.
 NSString *script_eval(NSString *code);
+// Stops all script tweaks and timers and releases their JSContexts (AppEngine slot reuse).
+void script_reset(void);

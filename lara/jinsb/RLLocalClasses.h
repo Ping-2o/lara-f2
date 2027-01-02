@@ -1,3 +1,5 @@
+// Derived from 34306/jinsb 2.7.0/main (7738c90, 2027-01-02); adapted for lara-f2:
+// vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 // RLLocalClasses.h - classes that a tweak uses as LOCAL objects of this app (values, collections, formatters).
 // Every other class a tweak names (UIView, UIColor, NSBundle, NSNotificationCenter, ...) is SpringBoard's.
 // Read by Bridge.m and by tools/tweak_asm.py (which only looks at the quoted words).
