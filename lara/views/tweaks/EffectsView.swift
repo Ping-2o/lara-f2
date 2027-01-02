@@ -1,6 +1,6 @@
 //
 //  EffectsView.swift
-//  Better lara-f2
+//  lara-f2
 //
 //  Unified user-facing Effects & Customization screen. Replaces the old
 //  developer-heavy RemoteView as the primary entry in Tweaks.

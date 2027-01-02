@@ -106,8 +106,6 @@ struct JinsbSourcesView: View {
                         }
                     }
                 }
-            } footer: {
-                Text("A source is a folder on a web server with a repo.json (jinsb format). Cydia and Sileo repos do not work. Pull down to check sources again. Swipe a source to remove it; its installed tweaks stay. Touch and hold a source to copy or share its address.")
             }
         }
         .navigationTitle("Jinsb Sources")
@@ -151,7 +149,7 @@ struct JinsbSourcesView: View {
             }
             Button("Cancel", role: .cancel) {}
         } message: {
-            Text("The address of a jinsb source. Tweaks from a source work on SpringBoard like the built-in ones: add only sources you trust.")
+            Text("Add only sources you trust.")
         }
         .alert("Jinsb", isPresented: Binding(
             get: { alertMessage != nil },
@@ -314,16 +312,6 @@ struct JinsbSourcePackagesView: View {
 
     var body: some View {
         List {
-            if let source {
-                let description = jinsbString(source["description"])
-                if !description.isEmpty {
-                    Section {
-                        Text(description)
-                            .font(.footnote)
-                            .foregroundStyle(.secondary)
-                    }
-                }
-            }
             if filteredGroups.isEmpty {
                 Section {
                     let error = jinsbString(source?["error"])
@@ -436,7 +424,6 @@ struct JinsbPackageView: View {
     private var hasSettings: Bool { jinsb_prefs_schema(identifier).isEmpty == false }
 
     private var actionTitle: String {
-        if app.isEmpty == false { return "APP TWEAK" }
         let only = jinsbString(package["only"])
         if !jinsb_device_fits(only.isEmpty ? nil : only) { return "OTHER DEVICE" }
         guard let installed else { return "GET" }
@@ -446,7 +433,7 @@ struct JinsbPackageView: View {
     }
 
     private var canInstall: Bool {
-        !busy && actionTitle != "INSTALLED" && actionTitle != "OTHER DEVICE" && actionTitle != "APP TWEAK"
+        !busy && actionTitle != "INSTALLED" && actionTitle != "OTHER DEVICE"
     }
 
     private var facts: [(String, String)] {
@@ -486,29 +473,24 @@ struct JinsbPackageView: View {
                     }
                     Spacer(minLength: 0)
                 }
-                if actionTitle != "APP TWEAK" {
-                    Button {
-                        install()
-                    } label: {
-                        HStack {
-                            Text(busy ? "Installing…" : (actionTitle == "GET" ? "Install" : actionTitle == "UPDATE" ? "Update" : actionTitle == "INSTALLED" ? "Installed" : "Not for this device"))
-                                .fontWeight(.semibold)
-                            Spacer()
-                            if busy { ProgressView() }
-                        }
+                Button {
+                    install()
+                } label: {
+                    HStack {
+                        Text(busy ? "Installing…" : (actionTitle == "GET" ? "Install" : actionTitle == "UPDATE" ? "Update" : actionTitle == "INSTALLED" ? "Installed" : "Not for this device"))
+                            .fontWeight(.semibold)
+                        Spacer()
+                        if busy { ProgressView() }
                     }
-                    .disabled(!canInstall)
                 }
-            } footer: {
-                if !app.isEmpty {
-                    Text("This is a jinsb tweak for another app (\(app)). jinsb's per-app injection is not part of this lara port, so it can be installed from a source but will stay idle.")
-                }
+                .disabled(!canInstall)
             }
 
             Section {
                 let description = jinsbString(package["description"])
                 Text(description.isEmpty ? "No description." : description)
                     .font(.body)
+                    .lineLimit(6)
             }
 
             Section("Details") {
@@ -524,6 +506,27 @@ struct JinsbPackageView: View {
                 }
             }
 
+            if installed != nil && !app.isEmpty {
+                Section {
+                    Toggle("Inject into \(app)", isOn: Binding(
+                        get: { JinsbAppTweaks.shared.isActive(identifier) },
+                        set: { on in
+                            let pkg = installed ?? package
+                            if on {
+                                JinsbAppTweaks.shared.inject(identifier: identifier, package: pkg, mgr: laramgr.shared) { _ in refresh += 1 }
+                            } else {
+                                JinsbAppTweaks.shared.stop(identifier: identifier, package: pkg, mgr: laramgr.shared) { _ in refresh += 1 }
+                            }
+                        }
+                    ))
+                    .disabled(JinsbAppTweaks.shared.isBusy(identifier))
+                } footer: {
+                    if let state = JinsbAppTweaks.shared.status[identifier], !state.isEmpty {
+                        Text(state)
+                    }
+                }
+            }
+
             if installed != nil {
                 Section {
                     if hasSettings {
@@ -534,16 +537,19 @@ struct JinsbPackageView: View {
                         }
                     }
                     Button(role: .destructive) {
-                        jinsb_sources_uninstall(identifier)
-                        refresh += 1
+                        JinsbAppTweaks.shared.stop(identifier: identifier, package: installed ?? package, mgr: laramgr.shared) { _ in
+                            jinsb_sources_uninstall(identifier)
+                            JinsbAppTweaks.shared.forget(identifier)
+                            refresh += 1
+                        }
                     } label: {
                         Label("Remove", systemImage: "trash")
                     }
                 } footer: {
                     if jinsb_sources_waiting().contains(identifier) {
-                        Text("The old version is still running. To start the new one, close lara, open it again and tap Inject.")
-                    } else if app.isEmpty {
-                        Text(jinsb_bridge_ready() ? "The tweak is running. Its switch is also on the Jinsb page in Tweaks." : "The tweak starts with the next Inject. Its switch is also on the Jinsb page in Tweaks.")
+                        Text("Close lara, reopen it and tap Inject to run the new version.")
+                    } else if !app.isEmpty {
+                        Text("Enable it on the Jinsb page to inject into \(app).")
                     }
                 }
             }

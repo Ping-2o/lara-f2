@@ -2,7 +2,7 @@
 //  DeviceReportView.swift
 //  lara
 //
-//  Shareable diagnostics for Better lara-f2: device identity, profile state,
+//  Shareable diagnostics for lara-f2: device identity, profile state,
 //  runtime/RemoteCall state, and the relevant tail of lara.log.
 //
 
@@ -71,7 +71,7 @@ struct DeviceReportView: View {
 enum DeviceReportBuilder {
     static func build(mgr: laramgr) -> String {
         let info = Bundle.main.infoDictionary
-        let appName = (info?["CFBundleDisplayName"] as? String) ?? "Better lara-f2"
+        let appName = (info?["CFBundleDisplayName"] as? String) ?? "lara-f2"
         let appVersion = (info?["CFBundleShortVersionString"] as? String) ?? "?"
         let appBuild = (info?["CFBundleVersion"] as? String) ?? "?"
         let machine = sysctlString("hw.machine")
@@ -83,7 +83,7 @@ enum DeviceReportBuilder {
         let pac = is_pac_supported()
 
         var lines: [String] = []
-        lines.append("=== Better lara-f2 Device Report ===")
+        lines.append("=== lara-f2 Device Report ===")
         lines.append("generated: \(ISO8601DateFormatter().string(from: Date()))")
         lines.append("app: \(appName) \(appVersion) (build \(appBuild))")
         lines.append("device: \(machine)  os: \(osVersion) (\(osBuild))")

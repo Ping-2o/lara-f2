@@ -1,6 +1,6 @@
 # lara-f2 port notes — Cyanide / Fluidity integration (v1.0.28)
 
-> **Working-session update:** merged tweak/UI improvements from the Better lara-f2 fork
+> **Working-session update:** merged tweak/UI improvements from Eld3rly's lara-f2 fork
 > (without kernel R/W / RemoteCall core changes), fixed JIT Enabler attach/launch flow,
 > removed Tweak Loader and the standalone SpringBoard Customizer (including its Cyanide
 > SBCustomizer extras), and removed duplicate tweak entries (Passcode Style Extras,

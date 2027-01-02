@@ -778,8 +778,6 @@
 "MTE hardware: socket carrier unavailable; ANE fallback active (may be unstable)." = "MTE 硬件：ANE 直连回退已启用（套接字载体不可用；模板校验已通过）。";
 "Profile/template invariant validation failed — see log" = "配置文件/模板不变量校验失败 — 请查看日志";
 "Terminus profile block missing or invalid — see log" = "缺少 Terminus 配置块或配置无效 — 请查看日志";
-"Maintainer of Better lara-f2 — Terminus Beta-5 integration, iPhone18.x MTE fixes, 3 App Bypass, tweak fixes and releases" = "Better lara-f2 维护者 — Terminus Beta-5 集成、iPhone18.x MTE 修复、3 App Bypass、调整修复与版本发布";
-"lara-f2 upstream — base project for Better lara-f2" = "lara-f2 上游项目 — Better lara-f2 的基础";
 "Device Report" = "设备报告";
 "Refresh Report" = "刷新报告";
 "Copy Report" = "复制报告";
@@ -790,4 +788,3 @@
 "No saved logs yet" = "暂无已保存的日志";
 "Showing last %d KB · total %d KB — use Share for full logs" = "显示最后 %d KB · 共 %d KB — 使用分享获取完整日志";
 "Total %d KB on disk (multiple sessions)" = "磁盘上共 %d KB（多次会话）";
-"Maintained and integrated by Eld3rly: the base lara-f2 project, Terminus runtime, device fixes and community fork patches below were connected and unified into Better lara-f2." = "由 Eld3rly 维护并整合：将基础 lara-f2 项目、Terminus 运行时、设备修复及以下社区分支补丁连接并统一为 Better lara-f2。";

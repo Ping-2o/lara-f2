@@ -778,8 +778,6 @@
 "MTE hardware: ANE-direct fallback active (socket carrier unavailable; sealed templates verified)." = "MTE hardware: ANE-direct fallback active (socket carrier unavailable; sealed templates verified).";
 "Profile/template invariant validation failed — see log" = "Profile/template invariant validation failed — see log";
 "Terminus profile block missing or invalid — see log" = "Terminus profile block missing or invalid — see log";
-"Maintainer of Better lara-f2 — Terminus Beta-5 integration, iPhone18.x MTE fixes, 3 App Bypass, tweak fixes and releases" = "Maintainer of Better lara-f2 — Terminus Beta-5 integration, iPhone18.x MTE fixes, 3 App Bypass, tweak fixes and releases";
-"lara-f2 upstream — base project for Better lara-f2" = "lara-f2 upstream — base project for Better lara-f2";
 "Device Report" = "Device Report";
 "Refresh Report" = "Refresh Report";
 "Copy Report" = "Copy Report";
@@ -790,7 +788,6 @@
 "No saved logs yet" = "No saved logs yet";
 "Showing last %d KB · total %d KB — use Share for full logs" = "Showing last %d KB · total %d KB — use Share for full logs";
 "Total %d KB on disk (multiple sessions)" = "Total %d KB on disk (multiple sessions)";
-"Maintained and integrated by Eld3rly: the base lara-f2 project, Terminus runtime, device fixes and community fork patches below were connected and unified into Better lara-f2." = "Maintained and integrated by Eld3rly: the base lara-f2 project, Terminus runtime, device fixes and community fork patches below were connected and unified into Better lara-f2.";
 "Tap to connect RemoteCall" = "Tap to connect RemoteCall";
 "Tap to connect RemoteCall and re-apply tweaks" = "Tap to connect RemoteCall and re-apply tweaks";
 "Tap to continue setup" = "Tap to continue setup";
@@ -801,7 +798,6 @@
 "RemoteCall inactive" = "RemoteCall inactive";
 "Exploit active" = "Exploit active";
 "Starting up" = "Starting up";
-"with love by eld3rly" = "with ❤️ by eld3rly";
 "Don't re-apply tweaks" = "Don't re-apply tweaks";
 "Restoring RemoteCall…" = "Restoring RemoteCall…";
 "Restoring RemoteCall session…" = "Restoring RemoteCall session…";

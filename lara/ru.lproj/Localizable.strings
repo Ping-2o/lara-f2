@@ -1372,7 +1372,6 @@
 "No saved logs yet" = "Сохранённых логов пока нет";
 "Showing last %d KB · total %d KB — use Share for full logs" = "Показаны последние %d КБ · всего %d КБ — используйте «Поделиться» для полного лога";
 "Total %d KB on disk (multiple sessions)" = "Всего %d КБ на диске (несколько сессий)";
-"Maintained and integrated by Eld3rly: the base lara-f2 project, Terminus runtime, device fixes and community fork patches below were connected and unified into Better lara-f2." = "Проект поддерживает и объединяет Eld3rly: базовый lara-f2, runtime Terminus, исправления для устройств и патчи из форков ниже соединены в Better lara-f2.";
 "Tap to connect RemoteCall" = "Нажмите, чтобы подключить RemoteCall";
 "Tap to connect RemoteCall and re-apply tweaks" = "Нажмите, чтобы подключить RemoteCall и применить сохранённые твики";
 "Tap to continue setup" = "Нажмите, чтобы продолжить инициализацию";
@@ -1383,7 +1382,6 @@
 "RemoteCall inactive" = "RemoteCall неактивен";
 "Exploit active" = "Эксплойт активен";
 "Starting up" = "Запуск";
-"with love by eld3rly" = "with ❤️ by eld3rly";
 "Don't re-apply tweaks" = "Не применять твики";
 "Restoring RemoteCall…" = "Восстановление RemoteCall…";
 "Restoring RemoteCall session…" = "Восстановление сессии RemoteCall…";

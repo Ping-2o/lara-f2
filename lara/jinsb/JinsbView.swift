@@ -59,7 +59,6 @@ struct JinsbView: View {
             if !appTweaks.isEmpty { appTweaksSection }
             sourcesSection
             runtimeSection
-            aboutSection
         }
         .navigationTitle("Jinsb")
         .navigationBarTitleDisplayMode(.inline)
@@ -116,10 +115,6 @@ struct JinsbView: View {
             }
         } header: {
             HeaderLabel(text: "SpringBoard Bridge", icon: "bolt.fill")
-        } footer: {
-            Text(ready
-                 ? "Keep lara open in the background. Without SpringBoard keep-alive, hooks are removed when lara leaves the foreground and restored when it returns."
-                 : "Uses jinsb's own kernel-assisted bootstrap and hook engine through lara's kernel read/write session. Kernel read/write must be ready.")
         }
     }
 
@@ -164,12 +159,6 @@ struct JinsbView: View {
             }
         } header: {
             HeaderLabel(text: "Updates", icon: "arrow.down.circle.fill")
-        } footer: {
-            if waiting.isEmpty {
-                Text("Newer versions of installed tweaks from their sources.")
-            } else {
-                Text("Updated, but the old version is still running: \(waiting.joined(separator: ", ")). Close lara, open it again and tap Inject.")
-            }
         }
     }
 
@@ -198,29 +187,18 @@ struct JinsbView: View {
             }
         } header: {
             HeaderLabel(text: "Installed Tweaks", icon: "puzzlepiece.extension.fill")
-        } footer: {
-            Text("A tweak from a source starts and stops with its switch. Swipe a row to remove it. Settings apply at once. With Stay without lara on, started script tweaks live in SpringBoard and go on when lara is closed (until a respring or restart).")
         }
     }
 
     @ViewBuilder private var appTweaksSection: some View {
         Section {
             ForEach(appTweaks, id: \.jinsbRowID) { package in
-                NavigationLink {
-                    JinsbPackageView(package: package)
-                } label: {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(jinsbString(package["name"]).isEmpty ? jinsbString(package["id"]) : jinsbString(package["name"]))
-                        Text("App tweak · \(jinsbString(package["app"])) · \(jinsbString(package["version"]))")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    }
-                }
+                JinsbAppTweakRow(package: package, mgr: mgr, onChanged: reload)
             }
         } header: {
-            HeaderLabel(text: "App Tweaks (Idle)", icon: "app.badge")
+            HeaderLabel(text: "App Tweaks", icon: "app.badge")
         } footer: {
-            Text("These jinsb packages target another app. jinsb's per-app injection is not part of this lara port, so they stay installed but do not run.")
+            Text("Toggle launches the app and injects the tweak.")
         }
     }
 
@@ -257,21 +235,6 @@ struct JinsbView: View {
             }
         } header: {
             HeaderLabel(text: "Runtime", icon: "terminal")
-        } footer: {
-            Text("Stay without lara: script tweaks start in SpringBoard's own JavaScript engine and keep running when lara is closed (until a respring or restart). A tweak that cannot run there falls back to lara's script engine.")
-        }
-    }
-
-    private var aboutSection: some View {
-        Section {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("jinsb")
-                    .font(.headline)
-                Text("Script, hook, injection, source and preference code is adapted from 34306/jinsb. Scripts use jinsb's own API (hook, always, filter, views, after, every, pref, setPref, onPrefs, onSwitch, whenGone, traffic, post) rather than lara's RemoteCall JavaScript shim.")
-                    .font(.footnote)
-                    .foregroundStyle(.secondary)
-            }
-            .padding(.vertical, 2)
         }
     }
 
@@ -290,6 +253,80 @@ private extension Dictionary where Key == String, Value == Any {
         var id = jinsbString(self["id"])
         if id.isEmpty { id = UUID().uuidString }
         return id
+    }
+}
+
+struct JinsbAppTweakRow: View {
+    let package: [String: Any]
+    @ObservedObject var mgr: laramgr
+    let onChanged: () -> Void
+    @ObservedObject private var runner = JinsbAppTweaks.shared
+
+    private var identifier: String { jinsbString(package["id"]) }
+    private var title: String {
+        let n = jinsbString(package["name"])
+        return n.isEmpty ? identifier : n
+    }
+    private var app: String { jinsbString(package["app"]) }
+    private var hasSettings: Bool { jinsb_prefs_schema(identifier).isEmpty == false }
+    private var subtitle: String {
+        let state = runner.status[identifier]
+        if let state, !state.isEmpty { return "\(app) · \(state)" }
+        return "\(app) · \(jinsbString(package["version"]))"
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if hasSettings {
+                NavigationLink {
+                    JinsbPrefsView(identifier: identifier, title: title)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                        Text(subtitle)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .lineLimit(1)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(subtitle)
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .lineLimit(1)
+                }
+                Spacer(minLength: 0)
+            }
+            if runner.isBusy(identifier) {
+                ProgressView()
+            } else {
+                Toggle("", isOn: Binding(
+                    get: { runner.isActive(identifier) },
+                    set: { on in
+                        if on {
+                            runner.inject(identifier: identifier, package: package, mgr: mgr) { _ in onChanged() }
+                        } else {
+                            runner.stop(identifier: identifier, package: package, mgr: mgr) { _ in onChanged() }
+                        }
+                    }
+                ))
+                .labelsHidden()
+                .disabled(!jinsb_tweak_fits(identifier))
+            }
+        }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                runner.stop(identifier: identifier, package: package, mgr: mgr) { _ in
+                    jinsb_sources_uninstall(identifier)
+                    runner.forget(identifier)
+                    onChanged()
+                }
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
+        }
     }
 }
 

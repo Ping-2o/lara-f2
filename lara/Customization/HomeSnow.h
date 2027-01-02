@@ -78,7 +78,7 @@ NSString *lara_home_snow(RemoteCall *proc, bool enabled, double density, double 
         free(stack);
         if (b.failed || !scanOK) return @"Snow failed: could not inspect the Home Screen.";
         NSArray<NSNumber *> *hosts = preferred.count ? preferred : alternates;
-        if (!hosts.count) return @"Snow failed: Home Screen view unavailable. Visit Home, reopen Better lara-f2 and apply again.";
+        if (!hosts.count) return @"Snow failed: Home Screen view unavailable. Visit Home, reopen lara-f2 and apply again.";
         CGImageRef texture = LarpCreateSnowflakeImage();
         if (!texture) return @"Snow failed: could not draw the snowflake.";
         uint64_t image = fc_png_image(b, texture, nil), contents = 0;

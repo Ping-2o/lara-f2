@@ -341,7 +341,7 @@ final class TweakProfileStore: ObservableObject {
     }
 
     private var profileURL: URL {
-        docsURL.appendingPathComponent("BetterLaraTweakProfile.json")
+        docsURL.appendingPathComponent("laraTweakProfile.json")
     }
 
     static func systemColorBackupURL(for file: String) -> URL {
@@ -434,7 +434,7 @@ final class TweakProfileStore: ObservableObject {
 
     private init() {
         let url = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask)[0]
-            .appendingPathComponent("BetterLaraTweakProfile.json")
+            .appendingPathComponent("laraTweakProfile.json")
         if let data = try? Data(contentsOf: url),
            let decoded = try? JSONDecoder().decode(TweakProfile.self, from: data) {
             self.profile = decoded
@@ -2400,7 +2400,7 @@ final class TweakProfileStore: ObservableObject {
         encoder.dateEncodingStrategy = .iso8601
         guard let data = try? encoder.encode(bundle) else { return nil }
         let outURL = URL(fileURLWithPath: NSTemporaryDirectory(), isDirectory: true)
-            .appendingPathComponent("BetterLaraProfile.json")
+            .appendingPathComponent("laraTweakProfileExport.json")
         guard (try? data.write(to: outURL, options: .atomic)) != nil else { return nil }
         return outURL
     }

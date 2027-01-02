@@ -530,7 +530,7 @@ struct RemoteView: View {
         }
     }
 
-    // MARK: - Larp-derived customization (Better lara-f2)
+    // MARK: - Larp-derived customization
 
     private var homeSnowSection: some View {
         Section {

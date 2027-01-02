@@ -2,7 +2,7 @@
 //  Localization.swift
 //  lara
 //
-//  Localization helpers for Better lara-f2 (English default, ru / zh-Hans / zh-Hant).
+//  Localization helpers for lara-f2 (English default, ru / zh-Hans / zh-Hant).
 //  UI literals are localized by standard iOS Localizable.strings lookup;
 //  strings passed through helpers (alerts, headers, status callbacks) use L().
 //

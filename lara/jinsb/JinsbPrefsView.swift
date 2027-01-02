@@ -85,6 +85,7 @@ struct JinsbPrefsView: View {
                 },
                 set: { on in
                     jinsb_prefs_set(identifier, key, on)
+                    JinsbAppTweaks.shared.prefsChanged(identifier)
                     refresh += 1
                 }
             ))
@@ -112,6 +113,7 @@ struct JinsbPrefsView: View {
                             var v = (newValue / step).rounded() * step
                             v = min(hi, max(lo, v))
                             jinsb_prefs_set(identifier, key, v)
+                            JinsbAppTweaks.shared.prefsChanged(identifier)
                             refresh += 1
                         }
                     ),
@@ -138,6 +140,7 @@ struct JinsbPrefsView: View {
                     ForEach(options, id: \.self) { option in
                         Button {
                             jinsb_prefs_set(identifier, key, option)
+                            JinsbAppTweaks.shared.prefsChanged(identifier)
                             refresh += 1
                         } label: {
                             if option == current {
@@ -219,5 +222,6 @@ private struct JinsbPrefTextRow: View {
         }
         if text == current { return }
         jinsb_prefs_set(identifier, key, text.isEmpty ? nil : text)
+        JinsbAppTweaks.shared.prefsChanged(identifier)
     }
 }

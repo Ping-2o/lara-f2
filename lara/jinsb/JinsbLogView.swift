@@ -88,7 +88,7 @@ struct JinsbConsoleView: View {
             } header: {
                 HeaderLabel(text: "JavaScript", icon: "chevron.left.forwardslash.chevron.right")
             } footer: {
-                Text("Runs in jinsb's own script context after Inject. The prelude provides cls, hook, always, filter, views, after, every, pref, setPref, onPrefs, onSwitch, whenGone, traffic, post, log and device — the same API as jinsb. Prefix a line with @ to evaluate it in the resident engine inside SpringBoard.")
+                Text("Prefix @ to run in the resident SpringBoard engine.")
             }
 
             Section {

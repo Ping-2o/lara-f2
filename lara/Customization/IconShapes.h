@@ -89,7 +89,7 @@ NSString *lara_icon_shapes(RemoteCall *proc, bool enabled, int shape) {
             for (uint64_t index = 0; index < count; index++) queue[tail++] = [bridge send:children selector:"objectAtIndex:" a:index b:0 c:0];
         }
         if (bridge.failed || head < tail) return @"Icon shapes: inspection timed out; original masks restored.";
-        if (!applied) return @"Icon shapes: no loaded icons found. Visit Home, reopen Better lara-f2 and apply again.";
+        if (!applied) return @"Icon shapes: no loaded icons found. Visit Home, reopen lara-f2 and apply again.";
         installing = NO;
         NSString *name = shape == 0 ? @"Circle" : (shape == 1 ? @"Heart" : @"Triple Drop");
         return [NSString stringWithFormat:@"%@ mask applied to %u loaded icons. Return Home.", name, applied];
