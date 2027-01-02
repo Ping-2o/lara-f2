@@ -31,7 +31,7 @@
 
 ## Highlights
 
-**v2.2.0** (current, `main`)
+**v2.2.1** (current, `main`)
 
 * **Signed-profile-only kernel R/W** — no bundled or hardcoded offsets, no machine/build
   gates. Every offset, carrier field, VA layout, slide-pin/leak parameter and ANE template
@@ -40,9 +40,10 @@
 * **39-bit classic path** — proven F2 sel0/23-op carrier, socket carrier and compiler-clone
   transport (H12/H13), working on iPhone 12–16 and most iPads.
 * **42-bit wide-VA / MTE path** — profile `va_layout` (`va_bits`, masks, top-byte tag
-  semantics), tagged-pointer preservation, socket MTE aperture/PTOV and bulk pointer
-  repair/restore adapted from Cyanide-terminus beta-12/13. Hardware-verified only on 39-bit
-  locally; 42-bit/MTE is compile/static verified (see [Known limitations](#known-limitations)).
+  semantics), hardware-gated MTE tag preservation, fixed MTE-tagged physical-aperture
+  handling, and single-carrier Terminus socket lifecycle adapted from Cyanide-terminus
+  beta-12/13. Hardware-verified only on 39-bit locally; 42-bit/MTE is compile/static
+  verified (see [Known limitations](#known-limitations)).
 * **Full post-exploit toolkit** — Initialize System (VFS + SBX escape), RemoteCall on
   SpringBoard, File Manager (namecache), APFS, App Decrypt, OTA/ScreenTime, and the
   customization/tweak collection.
