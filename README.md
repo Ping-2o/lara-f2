@@ -303,3 +303,6 @@ This pre-release wires the Terminus-derived ANE-direct runtime selection/bulk-se
 
 ## v1.1.0 final release
 v1.1.0 merges the real Terminus runtime backend (`lara/kexploit/terminus_runtime/`, GPL-3.0 — see NOTICE_Terminus.txt / LICENSE_Terminus_GPL-3.0.txt), the Tweak Loader v1.1.0a update (PR #200), and the PR batch #169/#171/#173/#174/#175/#176/#177/#179/#192. On 24A435 the default path runs the Terminus runtime with socket carrier and acknowledged bulk setup reads (proc walk 64 ms, bulk reads=77, ack polls=51, NSBar/RemoteCall pass). MTE/A18/A19 runtime remains unverified locally; see slopius/179_today_issues_v110.md for fixed vs retest-needed issues.
+
+## v2.1.0 final release
+v2.1.0 merges `terminus-only` (v2.0.1–v2.0.4-terminus + Glass Control), PRs #310/#281/#305, and the Cyanide-terminus beta-12/beta-13 42-bit/MTE KRW + RemoteCall port (`83bec90`, `25efc42`, `710d458`, `23fb7d4`, `e9b243d`, `e9bed98`, `7c9842c`, `51da4c5`). Everything remains strictly signed-profile driven; 39-bit classic and non-MTE behavior is preserved. 42-bit/MTE hardware was unavailable locally, so the MTE path is compile/static verified only. See `RELEASE_NOTES_v2.1.0.md` and `lara/kexploit/terminus_runtime/PROVENANCE_Cyanide_beta13.md`.
