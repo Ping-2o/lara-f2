@@ -11,14 +11,11 @@
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   </p>
   <p>
-    <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa"><b>⬇ Download lara-f2.ipa</b></a> ·
-    <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa.sha256">SHA-256</a> ·
+    <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa"><b>Download lara-f2.ipa</b></a> ·
     <a href="https://github.com/Ping-2o/lara-f2/releases">All releases</a> ·
-    <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a> ·
-    <a href="https://lara-f2.pages.dev/stats">Profile stats</a>
+    <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a>
   </p>
   <p>
-    <a href="#highlights">Highlights</a> •
     <a href="#what-is-lara-f2">What is lara-f2</a> •
     <a href="#how-it-works">How it works</a> •
     <a href="#features">Features</a> •
@@ -26,16 +23,9 @@
     <a href="#install">Install</a> •
     <a href="#build">Build</a> •
     <a href="#cli-test-modes">CLI</a> •
-    <a href="#docs">Docs</a> •
     <a href="#credits--licenses">Credits</a>
   </p>
 </div>
-
-> **AI-generated security research.** This repository and its docs were written by autonomous
-> AI agents for authorized research on hardware the project owner owns and Apple's publicly
-> shipped firmware, for coordinated disclosure. lara-f2 is a **data-only** kernel R/W port:
-> no read-only-zone writes, no kernel code execution, no persistence. Read the
-> [disclaimer](#disclaimer--authorized-research) before building or running anything.
 
 ---
 
@@ -58,8 +48,7 @@
   customization/tweak collection.
 * **Tweaks tab with jinsb 2.7.0 runtime** — sources search, updates, crash attribution,
   resident SpringBoard tweaks ("Stay without lara"), script API (`setPref`, `traffic`,
-  `post`), plus Cyanide/Fluidity/Cylinder ports, Saved Tweaks, Effects & Customization and
-  RepoTweaks/QuickLoader JS tweaks.
+  `post`), plus Glass Control, Cyanide/Fluidity/Cylinder ports and Tweak Loader.
 * **Localization** — English, Simplified Chinese (`zh-Hans`), Traditional Chinese
   (`zh-Hant`), with an in-app language picker.
 
@@ -113,27 +102,6 @@ read-only Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
 
 ## How it works
 
-```text
-                  ┌─────────────────────────────────────────────────────┐
-                  │  Signed profile (Ed25519) — lara-f2.pages.dev       │
-                  │  offsets · va_layout · slide_pin/leak · ane_template │
-                  │  terminus_port · socket/RemoteCall layout metadata   │
-                  └───────────────────────┬─────────────────────────────┘
-                                          │ verify + cache (fail closed)
-                                          ▼
-  Run Exploit ──► KASLR slide pin / leak ──► ANE F2 carrier / socket carrier
-                                          │
-                                          ▼
-                              data-only kernel R/W (libkrw)
-                                          │
-             ┌────────────────────────────┼────────────────────────────┐
-             ▼                            ▼                            ▼
-    Initialize System              RemoteCall (SpringBoard)      Tweaks / File Manager
-    VFS overwrite + SBX escape     synthetic worker / socket     jinsb 2.7.0 runtime,
-    namecache · APFS · decrypt     TRO swap / JOP-disable        Cyanide/Fluidity/
-    OTA · ScreenTime                                              Cylinder ports
-```
-
 1. **Profile selection** — the app looks up the exact `hw.machine` + `kern.osversion` in the
    signed index, downloads/validates the signed profile and checks structural invariants.
 2. **Slide pin** — profile `slide_pin` candidates are voted against `slide_leak` triggers
@@ -181,14 +149,17 @@ read-only Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
 ### Post-exploit tools & tweaks
 
 * File Manager (vfs namecache lookups, recursive search, file info/edit, upload/paste/share)
-* Liquid Glass, Effects & Customization, Saved Tweaks, dirtyZero tweak collection
+* SpringBoard Customizer, Liquid Glass / **Glass Control**, dirtyZero tweak collection
 * Passcode Themes (import `.passthm`/`.zip`, gallery/repos), Card Overwrite, Font Overwrite
 * MobileGestalt editor, SystemColor Patcher, Show Hidden Icons, App Decrypt, JIT Enabler
 * 3 App Bypass, Unblacklist, VarClean, Custom Overwrite, OTA Updates, Screen Time, Extra Tools
 * DarkBoard (experimental, marked Broken/disabled)
+* [Tweak Loader](docs/TWEAK_LOADER.md) — edit and preview recipes, apply Home Layout,
+  SBCustomizer, Gravity Lite, Snow, IconBounce and static Cylinder effects, and copy or apply
+  SnowBoard Lite themes.
 * **Tweaks tab (jinsb 2.7.0 runtime)** — script tweaks with sources search, updates/Update
   All, crash attribution, resident SpringBoard execution ("Stay without lara"), `setPref`,
-  `traffic`, `post`; plus Cyanide/Fluidity/Cylinder ports. Credits:
+  `traffic`, `post`; plus Cyanide/Fluidity/Cylinder ports and Glass Control. Credits:
   jinsb by **34306** ([https://github.com/34306](https://github.com/34306)).
 
 ### Localization
@@ -303,22 +274,6 @@ The in-app flags field feeds `ds_flags_*` (launch-arg style). See
 
 ---
 
-## Docs
-
-| Document | Contents |
-|---|---|
-| [docs/EXPLOITATION.md](docs/EXPLOITATION.md) | ANE plane-ID bug, F2-A/F2-B, kwrite/kread, KASLR slide pin, libkrw, device proofs |
-| [docs/POST_EXPLOIT_SBX_VFS.md](docs/POST_EXPLOIT_SBX_VFS.md) | SBX escape, VFS overwrite, namecache, APFS, App Decrypt, OTA/ScreenTime, guarded paths |
-| [docs/LIBKRW_API.md](docs/LIBKRW_API.md) | libkrw API reference, context fields, retry/failure codes, limits |
-| [docs/REMOTECALL.md](docs/REMOTECALL.md) | RemoteCall synthetic worker, TRO swap/JOP-disable, vm_map tagged object + auto-fault |
-| [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) | Background/respring teardown, foreground re-init, one-shot overlay, signal cleanup |
-| [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Remote-only signed profile flow, profile schema, fail-closed behavior |
-| [docs/REMOTE_PROFILES.md](docs/REMOTE_PROFILES.md) | Worker endpoints, Ed25519 envelope format, ETag cache, stats, CLI test flags |
-| [docs/BUILD.md](docs/BUILD.md) | Build/sign/install, packaging, CLI modes, device safety checklist |
-| [docs/SYSTEM_TWEAKS.md](docs/SYSTEM_TWEAKS.md) | System tweaks reference |
-
----
-
 ## Repository layout
 
 ```text
@@ -421,56 +376,6 @@ the Cylinder-Reborn/Cylinder port plus embedded Lua 5.5.1 are **MIT**
 `NOTICE_Cylinder.txt`); see `PORT_NOTES.md` for attribution. Third-party components retain
 their licenses under `lara/licenses/`: ChOma (MIT), XPF (MIT), `libgrabkernel2` (MIT),
 RootHideManagerApp (MIT).
-
----
-
-## Release history
-
-| Release | Summary |
-|---|---|
-| **v2.2.0** | Original lara UI restored; JIT Enabler fix; jinsb 2.7.0 + upstream AppEngine app-tweak injection; fork tweak improvements; Tweak Loader/SpringBoard Customizer removed; duplicates cleaned |
-| **v2.1.2** | jinsb runtime updated to 2.6.0/main; Tweaks UI no longer shows jinsb version; RemoteCall + jinsb device-verified on 24A435 |
-| **v2.1.1** | jinsb (34306) credit; RemoteCall fix for 39-bit non-MTE (valid zero profile offsets accepted) |
-| **v2.1.0** | `terminus-only` merged into `main`; PRs #310/#281/#305; Cyanide-terminus beta-12/13 42-bit/MTE KRW + RemoteCall port |
-| v2.0.4-terminus | MTE `aned` panic fix: socket-carrier default + ANE engine `pipe_count` mitigation (prerelease) |
-| v2.0.3-terminus | Hybrid: 39-bit classic path + 42-bit beta-4 ANE-direct/bulk (prerelease) |
-| v2.0.2-terminus | Adapted Cyanide-terminus beta-5 Terminus core port (prerelease) |
-| v2.0.1-terminus | Wide-VA/MTE A19 Pro fixes + RemoteCall watchdog (prerelease) |
-| v2.0.0-terminus | Terminus-only experimental line (prerelease) |
-| v1.1.3 | h12 null guards/fallback, MTE read-only safe selftest, asset fix |
-| v1.1.2 | MTE auto-resume/init timeout, wide-VA sbx, dirtyZero 27 |
-| v1.1.1 | Terminus runtime gated off wide-VA/MTE, 39-bit socket only |
-| v1.1.0 | Terminus runtime backend merge + PR batch |
-| v1.0.20 | Stable classic lara-f2 line before the Terminus work |
-
-Full notes for recent releases: [RELEASE_NOTES_v2.2.0.md](RELEASE_NOTES_v2.2.0.md),
-[RELEASE_NOTES_v2.1.2.md](RELEASE_NOTES_v2.1.2.md),
-[RELEASE_NOTES_v2.1.1.md](RELEASE_NOTES_v2.1.1.md); see the
-[release page](https://github.com/Ping-2o/lara-f2/releases) for earlier versions.
-
----
-
-## Known limitations
-
-- **42-bit / MTE hardware** — the 42-bit wide-VA/MTE path (socket/tag handling, bulk pointer
-  repair/restore, MTE-bounded slide scan) is **compile/static verified only**; no MTE device
-  (A18/A19 Pro, M2/M4 iPad) was available locally. 39-bit classic devices are device-verified
-  (iPhone 16e `iPhone17,5` / 24A435). Retest with logs on MTE hardware is required before
-  relying on it.
-- **27.3+ / missing profiles** — profiles are signed per exact machine + build; unsupported
-  combinations fail closed with no profile. 27.3+ has no supported slide leak and needs a
-  seeded/cached slide.
-- **Cylinder live animation** — the Cylinder-Reborn port ships the embedded Lua 5.5.1 runtime,
-  bundled effects, catalog/prefs/formulas/script viewer and in-app Lua preview. Live
-  SpringBoard per-frame Lua animation is not applied via current RemoteCall-only primitives;
-  the SpringBoard screen probes hook points and installs only the supporting visibility hook,
-  with no fake success.
-- **DarkBoard** — experimental, marked Broken/disabled.
-- **Tweaks/UI issues** (dirtyZero submenus, font/JIT panics) are separate from the core
-  exploit and may still be broken.
-- **Respring / reboot** — after a panic or wedged session, reboot before starting a new
-  session. Background/foreground transitions retain or cleanly re-init the session; the
-  foreground resume is off-main.
 
 ---
 
