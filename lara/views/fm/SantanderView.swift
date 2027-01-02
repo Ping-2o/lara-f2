@@ -57,8 +57,6 @@ struct SantanderView: View {
                 }
             }
         }
-        .background(Color(red: 0.055, green: 0.055, blue: 0.075).ignoresSafeArea())
-        .preferredColorScheme(.dark)
     }
 }
 

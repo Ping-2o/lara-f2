@@ -102,9 +102,7 @@ struct santanderfileview: View {
                         showexport = true
                     } label: {
                         Image(systemName: "square.and.arrow.up")
-                            .foregroundStyle(.primary)
                     }
-                    .tint(.primary)
                 }
             }
         }

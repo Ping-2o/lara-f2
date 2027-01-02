@@ -12,30 +12,25 @@ struct TweaksView: View {
     @ObservedObject var mgr: laramgr
     
     var body: some View {
-        List {
+        NavigationStack {
+            List {
                 Section {
-                    if let next = TweakProfileStore.shared.nextRecommendedPhase {
-                        NavigationLink(destination: SavedTweaksDetailView(mgr: mgr)) {
-                            Label {
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Text(L("Apply Saved Tweaks")).fontWeight(.semibold)
-                                    Text(L("One tap: exploit → system → RemoteCall → tweaks"))
-                                        .font(.caption).foregroundColor(.secondary)
-                                }
-                            } icon: {
-                                Image(systemName: "play.circle.fill").foregroundStyle(.green)
+                    NavigationLink(destination: SavedTweaksDetailView(mgr: mgr)) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text("Saved Tweaks").font(.headline)
+                                Text("Re-apply saved tweaks after reboot or panic")
+                                    .font(.subheadline).foregroundStyle(.secondary)
                             }
+                        } icon: {
+                            Image(systemName: "bookmark.circle.fill")
                         }
-                    } else {
-                        NavigationLink("Saved Tweaks", destination: SavedTweaksDetailView(mgr: mgr))
+                        .frame(minHeight: 52)
                     }
                 }
-                .laraCardRow()
-
                 deviceTools.disabled(!mgr.dsready || mgr.sceneTransitioning)
             }
-            .laraScreen()
-            .navigationTitle(L("Tweaks"))
+            .navigationTitle("Tweaks")
             .toolbar {
                 ToolbarItem(placement: .navigationBarTrailing) {
                     if selectedlogsdisplaymode == .toolbar {
@@ -43,12 +38,11 @@ struct TweaksView: View {
                             mgr.showLogs.toggle()
                         }) {
                             Image(systemName: "terminal")
-                                .foregroundStyle(.primary)
                         }
-                        .tint(.primary)
                     }
                 }
             }
+        }
     }
 
     @ViewBuilder private var deviceTools: some View {
@@ -68,20 +62,21 @@ struct TweaksView: View {
         }
 
         Section(header: HeaderLabel(text: "SpringBoard", icon: "house")) {
-            NavigationLink("Effects & Customization", destination: EffectsView(mgr: mgr))
             NavigationLink("RemoteCall Customizer", destination: RemoteView(mgr: mgr))
+                .disabled(!mgr.rcready)
+            NavigationLink("Effects & Customization", destination: EffectsView(mgr: mgr))
                 .disabled(!mgr.rcready)
             NavigationLink("Liquid Glass", destination: LiquidGlassView())
                 .disabled(!mgr.vfsready)
             NavigationLink("Fluidity", destination: FluidityTweakView(mgr: mgr))
                 .disabled(!mgr.rcready)
             NavigationLink("Cylinder", destination: CylinderTweaksView(mgr: mgr))
-        }.laraCardRow()
+        }
 
         Section(header: HeaderLabel(text: "Lock Screen", icon: "lock")) {
             NavigationLink("Passcode Theme", destination: PasscodeView(mgr: mgr))
                 .disabled(!mgr.sbxready)
-        }.laraCardRow()
+        }
 
         Section(header: HeaderLabel(text: "Apps", icon: "app")) {
             NavigationLink("Card Overwrite", destination: CardView())
@@ -98,7 +93,7 @@ struct TweaksView: View {
                 .disabled(!mgr.sbxready)
             NavigationLink(L("Camera Tweaks"), destination: CameraTweaksView(mgr: mgr))
                 .disabled(!mgr.sbxready && !mgr.vfsready)
-        }.laraCardRow()
+        }
 
         Section(header: HeaderLabel(text: "User Interface", icon: "eye")) {
             NavigationLink(L("Animation Tweaks"), destination: AnimationTweaksView(mgr: mgr))
@@ -113,7 +108,7 @@ struct TweaksView: View {
                 .disabled(!mgr.vfsready)
             NavigationLink("SystemColor Patcher", destination: SystemColor(mgr: mgr))
                 .disabled(!mgr.sbxready || !mgr.vfsready)
-        }.laraCardRow()
+        }
 
         Section(header: HeaderLabel(text: "System", icon: "gear")) {
             NavigationLink(L("System Tweaks"), destination: SystemTweaksView(mgr: mgr))
@@ -132,7 +127,7 @@ struct TweaksView: View {
                 .disabled(!mgr.vfsready)
             NavigationLink("OTA Updates", destination: OTAView(mgr: mgr))
             NavigationLink("Screen Time", destination: ScreenTimeView(mgr: mgr))
-        }.laraCardRow()
+        }
 
         Section(header: HeaderLabel(text: "Cyanide Ports", icon: "shippingbox")) {
             NavigationLink("Home / SpringBoard / Lock Screen", destination: CyanideHomeTweaksView(mgr: mgr))
@@ -141,15 +136,13 @@ struct TweaksView: View {
                 .disabled(!mgr.dsready)
             NavigationLink("Tools & JS Tweaks", destination: CyanideToolsView())
                 .disabled(!mgr.dsready)
-        }.laraCardRow()
+        }
 
         Section(header: HeaderLabel(text: "Broken", icon: "exclamationmark.triangle.fill")) {
             NavigationLink("DarkBoard", destination: DarkBoardView())
                 .disabled(true)
-        }.laraCardRow()
+        }
 
-        Section {
-            NavigationLink("Extra Tools", destination: ToolsView())
-        }.laraCardRow()
+        NavigationLink("Extra Tools", destination: ToolsView())
     }
 }
