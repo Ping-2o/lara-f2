@@ -10,6 +10,7 @@
 
 import Foundation
 import JavaScriptCore
+import UIKit
 
 let cyRemoteLock = NSRecursiveLock()
 private let cyMaterialKitAssetsPath = "/System/Library/PrivateFrameworks/MaterialKit.framework/Assets.car"
@@ -235,6 +236,151 @@ final class JSTweakEngine {
         return retained != 0 ? retained : 0
     }
 
+    // MARK: - jinsb Compatibility Shim
+
+    private func installJinsbCompat(into ctx: JSContext, gen: UInt64, name: String) {
+        // cls("ClassName") -> r_class("ClassName")
+        let clsBlock: @convention(block) (JSValue) -> String = { [weak self] nameVal in
+            guard let self, self.isActive(gen), let (proc, _) = self.activeRemote() else { return "0x0" }
+            let clsName = nameVal.toString() ?? ""
+            cyRemoteLock.lock()
+            let cls = self.remoteClass(proc, clsName)
+            cyRemoteLock.unlock()
+            return self.hexString(cls)
+        }
+        install("cls", clsBlock, in: ctx)
+
+        // views("ClassName") -> enumerate SpringBoard windows for views of that class
+        let viewsBlock: @convention(block) (JSValue) -> JSValue = { [weak self] classNameVal in
+            guard let self, self.isActive(gen) else {
+                return JSValue(newArrayIn: ctx)
+            }
+            let className = classNameVal.toString() ?? ""
+            guard !className.isEmpty else { return JSValue(newArrayIn: ctx) }
+
+            let results = JSValue(newArrayIn: ctx)
+            cyRemoteLock.lock()
+            defer { cyRemoteLock.unlock() }
+            guard let (proc, _) = self.activeRemote() else { return results! }
+
+            let targetCls = self.remoteClass(proc, className)
+            guard targetCls != 0 else { return results! }
+
+            let uiAppCls = self.remoteClass(proc, "UIApplication")
+            let sharedAppSel = self.remoteSelector(proc, "sharedApplication")
+            let windowsSel = self.remoteSelector(proc, "windows")
+            let countSel = self.remoteSelector(proc, "count")
+            let objAtIdxSel = self.remoteSelector(proc, "objectAtIndex:")
+            let subviewsSel = self.remoteSelector(proc, "subviews")
+            let isKindSel = self.remoteSelector(proc, "isKindOfClass:")
+
+            guard uiAppCls != 0, sharedAppSel != 0, windowsSel != 0,
+                  countSel != 0, objAtIdxSel != 0, subviewsSel != 0, isKindSel != 0 else {
+                return results!
+            }
+
+            let app = remote_msg(proc, uiAppCls, sharedAppSel, 0, 0, 0, 0)
+            guard app != 0 else { return results! }
+            let windows = remote_msg(proc, app, windowsSel, 0, 0, 0, 0)
+            guard windows != 0 else { return results! }
+            let winCount = remote_msg(proc, windows, countSel, 0, 0, 0, 0)
+            guard winCount > 0, winCount < 64 else { return results! }
+
+            var found: [UInt64] = []
+            func walkView(_ view: UInt64, depth: Int) {
+                guard depth < 12, found.count < 256, view != 0 else { return }
+                let isKind = remote_msg(proc, view, isKindSel, targetCls, 0, 0, 0) & 0xff
+                if isKind != 0 { found.append(view) }
+                let subs = remote_msg(proc, view, subviewsSel, 0, 0, 0, 0)
+                guard subs != 0 else { return }
+                let subCount = remote_msg(proc, subs, countSel, 0, 0, 0, 0)
+                guard subCount > 0, subCount < 512 else { return }
+                for i: UInt64 in 0..<subCount {
+                    let sub = remote_msg(proc, subs, objAtIdxSel, i, 0, 0, 0)
+                    if sub != 0 { walkView(sub, depth: depth + 1) }
+                }
+            }
+
+            for i: UInt64 in 0..<winCount {
+                let win = remote_msg(proc, windows, objAtIdxSel, i, 0, 0, 0)
+                if win != 0 { walkView(win, depth: 0) }
+            }
+
+            for (idx, ptr) in found.enumerated() {
+                results?.setValue(self.hexString(ptr), at: idx)
+            }
+            return results!
+        }
+        install("views", viewsBlock, in: ctx)
+
+        // device — static info object
+        let deviceDict: [String: Any] = [
+            "model": UIDevice.current.model,
+            "system": UIDevice.current.systemVersion,
+            "width": UIScreen.main.bounds.width,
+            "height": UIScreen.main.bounds.height,
+            "scale": UIScreen.main.scale,
+            "duo": UIDevice.current.userInterfaceIdiom == .phone &&
+                   UIScreen.main.bounds.width > 500
+        ]
+        ctx.setObject(deviceDict, forKeyedSubscript: "device" as NSString)
+
+        // after(seconds, fn) -> one-shot timer
+        let afterBlock: @convention(block) (JSValue, JSValue) -> JSValue = { [weak self] seconds, fn in
+            guard let self, self.isActive(gen) else { return JSValue(undefinedIn: ctx) }
+            let ms = JSValue(double: seconds.toDouble() * 1000.0, in: ctx)!
+            return JSValue(int32: self.makeTimer(fn: fn, delay: ms, repeating: false, gen: gen).int32Value, in: ctx)
+        }
+        install("after", afterBlock, in: ctx)
+
+        // every(seconds, fn) -> repeating timer, returns stop function
+        let everyBlock: @convention(block) (JSValue, JSValue) -> JSValue = { [weak self] seconds, fn in
+            guard let self, self.isActive(gen) else { return JSValue(undefinedIn: ctx) }
+            let ms = JSValue(double: seconds.toDouble() * 1000.0, in: ctx)!
+            let timerId = self.makeTimer(fn: fn, delay: ms, repeating: true, gen: gen).intValue
+            let stopFn: @convention(block) () -> Void = { [weak self] in
+                self?.clearTimer(id: timerId)
+            }
+            return JSValue(object: unsafeBitCast(stopFn, to: AnyObject.self), in: ctx)
+        }
+        install("every", everyBlock, in: ctx)
+
+        // pref("key") -> r_pref_str alias
+        let prefBlock: @convention(block) (JSValue) -> String = { [weak self] key in
+            guard let self, self.isActive(gen) else { return "" }
+            let k = key.toString() ?? ""
+            return self.withState { self.values[k] ?? "" }
+        }
+        install("pref", prefBlock, in: ctx)
+
+        // onPrefs(fn) — stub: calls fn once immediately with current prefs
+        let onPrefsBlock: @convention(block) (JSValue) -> Void = { fn in
+            _ = fn.call(withArguments: [])
+        }
+        install("onPrefs", onPrefsBlock, in: ctx)
+
+        // hook() — not implementable via RemoteCall alone, log a warning
+        let hookBlock: @convention(block) (JSValue, JSValue, JSValue) -> Void = { [weak self] cls, sel, fn in
+            guard let self else { return }
+            let c = cls.toString() ?? "?"
+            let s = sel.toString() ?? "?"
+            self.log("[\(name)] hook(\(c), \(s)) requires in-process JS injection (not yet available in lara)")
+        }
+        install("hook", hookBlock, in: ctx)
+
+        // onSwitch(fn) — stub: calls fn(true) immediately
+        let onSwitchBlock: @convention(block) (JSValue) -> Void = { fn in
+            _ = fn.call(withArguments: [NSNumber(value: true)])
+        }
+        install("onSwitch", onSwitchBlock, in: ctx)
+
+        // whenGone(obj, sel, arg) — stub: logs that it's unavailable
+        let whenGoneBlock: @convention(block) (JSValue, JSValue, JSValue) -> Void = { [weak self] _, _, _ in
+            self?.log("[\(name)] whenGone() requires dealloc tracking (not yet available in lara)")
+        }
+        install("whenGone", whenGoneBlock, in: ctx)
+    }
+
     private func installBridge(into ctx: JSContext, gen: UInt64, name: String) {
         let logBlock: @convention(block) (JSValue) -> Void = { [weak self] value in
             guard let self, self.isActive(gen) else { return }
@@ -365,6 +511,8 @@ final class JSTweakEngine {
             self.clearTimer(id: Int(timerVal.toInt32()))
         }
         install("clearTimeout", clearTimeoutBlock, in: ctx)
+
+        installJinsbCompat(into: ctx, gen: gen, name: name)
     }
 
     private func makeTimer(fn: JSValue, delay: JSValue, repeating: Bool, gen: UInt64) -> NSNumber {

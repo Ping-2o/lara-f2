@@ -262,8 +262,9 @@ final class RepoTweaksStore: ObservableObject {
                     continue
                 }
                 let limit = min(Self.maxScriptBytes, budget)
+                let resolvedURL = Self.resolveJinsbScriptURL(sourceURL: url, relativePath: tweak.scriptURL)
                 let result = Self.downloadScriptSync(url: url, tweakID: tweak.id,
-                                                     scriptURL: tweak.scriptURL,
+                                                     scriptURL: resolvedURL,
                                                      maxBytes: limit, timeout: 20)
                 if result.ok, let script = result.script {
                     downloaded[tweak.id] = script
@@ -406,8 +407,15 @@ final class RepoTweaksStore: ObservableObject {
     }
 
     static func sanitizedRepo(_ raw: Any) -> RepoSource? {
-        guard let dict = raw as? [String: Any],
-              let rawTweaks = dict["tweaks"] as? [Any] else { return nil }
+        guard let dict = raw as? [String: Any] else { return nil }
+
+        // Detect jinsb source format: uses "name" instead of "repoName",
+        // and scripts live at tweaks/<id>/tweak.js relative to the source URL.
+        if dict["repoName"] == nil, let name = dict["name"] as? String, !name.isEmpty {
+            return sanitizedJinsbSource(dict)
+        }
+
+        guard let rawTweaks = dict["tweaks"] as? [Any] else { return nil }
         var tweaks: [RepoTweakEntry] = []
         var seen = Set<String>()
         for entry in rawTweaks {
@@ -443,6 +451,63 @@ final class RepoTweaksStore: ObservableObject {
         let repoName = stringOrEmpty(dict["repoName"])
         return RepoSource(url: "", repoName: repoName.isEmpty ? "Repository" : repoName,
                           author: stringOrEmpty(dict["author"]), tweaks: tweaks)
+    }
+
+    // MARK: - jinsb source format
+
+    static func sanitizedJinsbSource(_ dict: [String: Any]) -> RepoSource? {
+        let name = stringOrEmpty(dict["name"])
+        let author = stringOrEmpty(dict["author"])
+        guard let rawTweaks = dict["tweaks"] as? [Any] else { return nil }
+        var tweaks: [RepoTweakEntry] = []
+        var seen = Set<String>()
+        for entry in rawTweaks {
+            if tweaks.count >= maxTweaksPerRepo { break }
+            guard let t = entry as? [String: Any] else { continue }
+            let id = stringOrEmpty(t["id"])
+            let tweakName = stringOrEmpty(t["name"])
+            guard !id.isEmpty, !tweakName.isEmpty, !seen.contains(id) else { continue }
+            seen.insert(id)
+            // jinsb scripts live at tweaks/<id>/tweak.js relative to source.
+            // If a scriptURL is provided, use it; otherwise leave empty and
+            // the caller resolves it from the source base URL.
+            var scriptURL = stringOrEmpty(t["scriptURL"])
+            if scriptURL.isEmpty {
+                scriptURL = "tweaks/\(id)/tweak.js"
+            }
+            let prefs = t["prefs"] as? [[String: Any]]
+            let desc: String
+            if let d = t["description"] as? String, !d.isEmpty {
+                desc = d
+            } else if let prefs, !prefs.isEmpty {
+                desc = "\(prefs.count) setting(s)"
+            } else {
+                desc = ""
+            }
+            tweaks.append(RepoTweakEntry(
+                id: id,
+                name: tweakName,
+                description: desc,
+                version: stringOrEmpty(t["version"]),
+                scriptURL: scriptURL,
+                symbol: (t["icon"] as? String) ?? (t["symbol"] as? String),
+                author: (t["author"] as? String) ?? author,
+                minIOS: nil,
+                maxIOS: nil,
+                compatibilityNote: stringOrEmpty(t["only"]).isEmpty ? nil : "Device: \(stringOrEmpty(t["only"]))",
+                unsupportedMessage: nil
+            ))
+        }
+        guard !tweaks.isEmpty else { return nil }
+        return RepoSource(url: "", repoName: name.isEmpty ? "jinsb Source" : name,
+                          author: author, tweaks: tweaks)
+    }
+
+    static func resolveJinsbScriptURL(sourceURL: String, relativePath: String) -> String {
+        guard !relativePath.hasPrefix("https://") else { return relativePath }
+        guard let baseURL = URL(string: sourceURL) else { return relativePath }
+        let dir = baseURL.deletingLastPathComponent()
+        return dir.appendingPathComponent(relativePath).absoluteString
     }
 
     // MARK: - Networking helpers
