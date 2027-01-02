@@ -73,7 +73,7 @@ struct ContentView: View {
     private var AlertsSection: some View {
         Section {
             if !mgr.hasOffsets {
-                PlainAlert(title: "No offsets found!", icon: "exclamationmark.triangle.fill", text: "Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets.")
+                PlainAlert(title: "No offsets found!", icon: "exclamationmark.triangle.fill", text: "Offsets are missing. Click \"Run Exploit\" to load the signed profile offsets.")
             }
         }
     }

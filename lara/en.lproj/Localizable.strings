@@ -395,7 +395,7 @@
 "Kernel R/W ready" = "Kernel R/W ready";
 "Kernel Read Write" = "Kernel Read Write";
 "Kernelcache" = "Kernelcache";
-"Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets." = "Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets.";
+"Offsets are missing. Click \"Run Exploit\" to load the signed profile offsets." = "Offsets are missing. Click \"Run Exploit\" to load the signed profile offsets.";
 "Keyboard Character Flick" = "Keyboard Character Flick";
 "Kills selected daemons, removes Screen Time preferences, and marks them as disabled in launchd's disabled.plist. A reboot is required for changes to take effect." = "Kills selected daemons, removes Screen Time preferences, and marks them as disabled in launchd's disabled.plist. A reboot is required for changes to take effect.";
 "KRW primitives were successfully stashed to launchd." = "KRW primitives were successfully stashed to launchd.";

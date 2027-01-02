@@ -395,7 +395,7 @@
 "Kernel R/W ready" = "核心讀寫已就緒";
 "Kernel Read Write" = "核心讀寫";
 "Kernelcache" = "Kernelcache";
-"Kernelcache offsets are missing. Click \"Run Exploit\" and then fetch the offsets." = "缺少 Kernelcache 偏移量。請點擊“執行漏洞利用”，然後獲取偏移量。";
+"Offsets are missing. Click \"Run Exploit\" to load the signed profile offsets." = "缺少偏移量。請點擊“執行漏洞利用”以載入已簽名設定偏移量。";
 "Keyboard Character Flick" = "鍵盤字元滑動";
 "Kills selected daemons, removes Screen Time preferences, and marks them as disabled in launchd's disabled.plist. A reboot is required for changes to take effect." = "終止所選常駐程式，移除螢幕使用時間偏好設定，並在 launchd 的 disabled.plist 中將其標記為停用。更改需要重新啟動才能生效。";
 "KRW primitives were successfully stashed to launchd." = "KRW 原語已成功暫存到 launchd。";

@@ -1776,7 +1776,7 @@ host_statistics64 relay, zero/max/exact carriers or bulk algorithms since e7814d
   -> **BUILD SUCCEEDED**; Info.plist `1.1.0` (43); 18 sealed `*_template.hwx` bundled.
 - Binary markers: `[terminus]`=15, `SEALED_TEMPLATE catalog verified`=2,
   `carrier plan overrides`=1, `ANE_DIRECT forced`=1, `terminus selftest`=1,
-  `bulk session begin`=3; `darksword`=0; literal `\n`=0; debug logs
+  `bulk session begin`=3; `removed-tweak-name`=0; literal `\n`=0; debug logs
   (`schedule unload`/`unload done`/`read relay target`/`zero64 result`/`max64 result`)
   all 0.
 - No hardcoded offsets/compat gates added; no SPTM/AMFI writes; credits/licenses unchanged
@@ -1850,7 +1850,7 @@ and legacy `terminus_backend` adapter are removed. Missing/invalid
 
 ## Static verification
 - Release `iphoneos` unsigned build `BUILD SUCCEEDED`; 18 sealed templates;
-  `darksword=0`; literal `\n=0`; `sel0/f2leak/leak23/kernelcache=0` in binary;
+  `removed-tweak-name=0`; literal `\n=0`; `sel0/f2leak/leak23/kernelcache=0` in binary;
   `terminus_port` markers present; no libgrabkernel2 embedded.
 
 ## Device verification (24A435, iPhone 16e)

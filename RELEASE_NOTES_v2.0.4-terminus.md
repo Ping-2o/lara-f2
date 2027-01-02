@@ -42,7 +42,7 @@ tags via `lara_profile_preserve_ptr`.
 
 - Release `iphoneos` build (unsigned): **BUILD SUCCEEDED**, version 2.0.4 (52).
 - Markers in built binary: `[mte_fix]` = 18, `mte-socket-active` = 1, literal
-  `\n` = 0, `darksword` = 0, no kernelcache-download strings.
+  `\n` = 0, `removed-tweak-name` = 0, no kernelcache-download strings.
 - Static profile check: both affected lara profiles carry the required
   task/IPC offsets and socket/PTOV fields; `terminus_port` supported.
 - Non-MTE regression on 24A435 (iPhone17,5, 39-bit): default classic path ran
