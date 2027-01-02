@@ -41,7 +41,7 @@
 
 ## Highlights
 
-**v2.1.2** (current, `main`)
+**v2.2.0** (current, `main`)
 
 * **Signed-profile-only kernel R/W** — no bundled or hardcoded offsets, no machine/build
   gates. Every offset, carrier field, VA layout, slide-pin/leak parameter and ANE template
@@ -428,6 +428,7 @@ RootHideManagerApp (MIT).
 
 | Release | Summary |
 |---|---|
+| **v2.2.0** | Original lara UI restored; JIT Enabler fix; jinsb 2.7.0 + upstream AppEngine app-tweak injection; fork tweak improvements; Tweak Loader/SpringBoard Customizer removed; duplicates cleaned |
 | **v2.1.2** | jinsb runtime updated to 2.6.0/main; Tweaks UI no longer shows jinsb version; RemoteCall + jinsb device-verified on 24A435 |
 | **v2.1.1** | jinsb (34306) credit; RemoteCall fix for 39-bit non-MTE (valid zero profile offsets accepted) |
 | **v2.1.0** | `terminus-only` merged into `main`; PRs #310/#281/#305; Cyanide-terminus beta-12/13 42-bit/MTE KRW + RemoteCall port |
@@ -442,7 +443,8 @@ RootHideManagerApp (MIT).
 | v1.1.0 | Terminus runtime backend merge + PR batch |
 | v1.0.20 | Stable classic lara-f2 line before the Terminus work |
 
-Full notes for recent releases: [RELEASE_NOTES_v2.1.2.md](RELEASE_NOTES_v2.1.2.md),
+Full notes for recent releases: [RELEASE_NOTES_v2.2.0.md](RELEASE_NOTES_v2.2.0.md),
+[RELEASE_NOTES_v2.1.2.md](RELEASE_NOTES_v2.1.2.md),
 [RELEASE_NOTES_v2.1.1.md](RELEASE_NOTES_v2.1.1.md); see the
 [release page](https://github.com/Ping-2o/lara-f2/releases) for earlier versions.
 
