@@ -204,6 +204,10 @@ scripts/, lara.xcodeproj        build files
   Terminus credits above. License copy: `lara/classes/fluidity/LICENSE_Fluidity_GPL-3.0.txt`;
   notice: `lara/classes/fluidity/NOTICE_Fluidity.txt`. AGPL-3.0 and GPL-3.0 are compatible
   under AGPL-3.0 section 13.
+* **jinsb** — Tweaks-tab runtime ported from [34306/jinsb](https://github.com/34306/jinsb)
+  2.1.1 (PR #310): script engine, hook/bridge/pump, sources/prefs runtime. Author:
+  **34306** ([https://github.com/34306](https://github.com/34306)). Notice:
+  `lara/jinsb/NOTICE_jinsb.txt`; adaptation notes: `lara/jinsb/README.md`.
 * **Cylinder-Reborn / Cylinder** — feature/tweak logic, bundled Lua effect scripts and UI
   adapted from [ryannair05/Cylinder-Reborn](https://github.com/ryannair05/Cylinder-Reborn)
   (MIT), originally Cylinder by Reed Weichler (rweichler, MIT). Credits: Ryan Nair
@@ -306,3 +310,6 @@ v1.1.0 merges the real Terminus runtime backend (`lara/kexploit/terminus_runtime
 
 ## v2.1.0 final release
 v2.1.0 merges `terminus-only` (v2.0.1–v2.0.4-terminus + Glass Control), PRs #310/#281/#305, and the Cyanide-terminus beta-12/beta-13 42-bit/MTE KRW + RemoteCall port (`83bec90`, `25efc42`, `710d458`, `23fb7d4`, `e9b243d`, `e9bed98`, `7c9842c`, `51da4c5`). Everything remains strictly signed-profile driven; 39-bit classic and non-MTE behavior is preserved. 42-bit/MTE hardware was unavailable locally, so the MTE path is compile/static verified only. See `RELEASE_NOTES_v2.1.0.md` and `lara/kexploit/terminus_runtime/PROVENANCE_Cyanide_beta13.md`.
+
+## v2.1.1 final release
+v2.1.1 adds the **jinsb (34306)** credit for the jinsb 2.1.1 runtime ported to the Tweaks tab (PR #310) and fixes RemoteCall on 39-bit non-MTE devices after the v2.1.0 Cyanide beta-13 port (valid zero-valued profile offsets `ipc_entry_object = 0` / `thread_ro_owner = 0` were rejected as missing). Verified on iPhone17,5 / 24A435: RemoteCall init OK, remote `getpid` matches SpringBoard (37), selftests pass, NSBar apply/update/stop, clean `SOCKET_CARRIER DEINIT PASS`. 42-bit/MTE remains static-verified only. See `RELEASE_NOTES_v2.1.1.md`.

@@ -1,0 +1,10 @@
+jinsb 2.1.1 runtime in lara-f2
+================================
+
+Source: https://github.com/34306/jinsb (jinsb 2.1.1, commit ba41305)
+Author: 34306 — https://github.com/34306
+
+The runtime under lara/jinsb/ (script engine, hook/bridge/pump, sources and
+preferences) is ported from jinsb 2.1.1 for lara-f2's Tweaks tab (PR #310),
+with lara-f2 adaptations documented in lara/jinsb/README.md. All credit for the
+jinsb runtime goes to 34306 and the jinsb contributors.

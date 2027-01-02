@@ -1,6 +1,6 @@
 # jinsb 2.1.1 in lara-f2
 
-This folder vendors the runtime half of [jinsb 2.1.1](https://github.com/34306/jinsb) (`ba41305`) so its tweaks can be managed from lara-f2's Tweaks tab.
+This folder vendors the runtime half of [jinsb 2.1.1](https://github.com/34306/jinsb) (`ba41305`) by **34306** ([https://github.com/34306](https://github.com/34306)) so its tweaks can be managed from lara-f2's Tweaks tab (PR #310). See `NOTICE_jinsb.txt`.
 
 ## What is kept from jinsb
 
