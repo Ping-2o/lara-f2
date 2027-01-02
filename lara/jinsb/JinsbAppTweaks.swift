@@ -152,7 +152,10 @@ final class JinsbAppTweaks: ObservableObject {
     }
 
     func stop(identifier: String, package: [String: Any], mgr: laramgr, completion: ((String?) -> Void)? = nil) {
-        guard !busyIDs.contains(identifier) else { return }
+        guard !busyIDs.contains(identifier) else {
+            completion?(nil)
+            return
+        }
         let app = jinsbString(package["app"])
         busyIDs.insert(identifier)
         status[identifier] = "Stopping…"
