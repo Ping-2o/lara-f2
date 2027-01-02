@@ -323,7 +323,7 @@ enum SystemTweaksCatalog {
             group: "Date & Time",
             key: "AppleICUTimeFormatStrings",
             title: "Show seconds in system time (HH:mm:ss)",
-            detail: "Sets AppleICUTimeFormatStrings so system time displays seconds. Respring after applying.",
+            detail: "Sets AppleICUTimeFormatStrings so system time displays seconds. Applies without a respring; time strings refresh when the UI reloads.",
             onValue: ["1": "HH:mm:ss", "2": "HH:mm:ss"]
         ),
 

@@ -112,6 +112,37 @@ final class PasscodeThemeManager: ObservableObject {
         }
     }
 
+    func clearTelephonyCache(basePath: String) -> (removed: Int, failed: Int) {
+        let fm = FileManager.default
+        guard let enumerator = fm.enumerator(atPath: basePath) else { return (0, 1) }
+        var targets: [String] = []
+        for case let file as String in enumerator {
+            let lower = file.lowercased()
+            guard lower.hasSuffix(".png") else { continue }
+            var match = false
+            for i in 0...9 {
+                if lower.contains("other-2-\(i)--dark") ||
+                    lower.contains("-\(i)-") ||
+                    lower.contains("_\(i)_") ||
+                    lower.contains("_\(i)@") {
+                    match = true
+                    break
+                }
+            }
+            if match { targets.append("\(basePath)/\(file)") }
+        }
+        var removed = 0, failed = 0
+        for path in targets {
+            do {
+                try fm.removeItem(atPath: path)
+                removed += 1
+            } catch {
+                failed += 1
+            }
+        }
+        return (removed, failed)
+    }
+
     func applyImage(data: Data, to targetPath: String) throws {
         backupIfNeeded(targetPath: targetPath)
         let overwrite = laramgr.shared.lara_overwritefile(target: targetPath, data: data)
@@ -191,7 +222,7 @@ struct PasscodeView: View {
                     Button { showFilePicker = true } label: {
                         Label("Import .passthm / .zip File", systemImage: "square.and.arrow.down")
                     }
-                }
+                }.laraCardRow()
                 Section {
                     if passcodeThemeManager.isApplying {
                         VStack(spacing: 10) {
@@ -215,7 +246,7 @@ struct PasscodeView: View {
                             }
                         }
                     }
-                }
+                }.laraCardRow()
                 
                 Section(header: Text("Apply")) {
                     Button("Apply Passcode Theme") {
@@ -227,7 +258,7 @@ struct PasscodeView: View {
                             .foregroundColor(statusMessage.contains("Error") ? .red : .green)
                             .font(.footnote)
                     }
-                }
+                }.laraCardRow()
                 
                 Section(header: Text("Danger Zone")) {
                     Button("Clear All Keys", role: .destructive) {
@@ -235,7 +266,9 @@ struct PasscodeView: View {
                     }
                     Button("Restore Original Icons", role: .destructive) { restoreTheme() }
                     .disabled(processing || passcodeThemeManager.isApplying)
-                }
+                    Button("Reset to Stock Keypad (Clear Cache)", role: .destructive) { clearTelephonyCache() }
+                    .disabled(processing || passcodeThemeManager.isApplying)
+                }.laraCardRow()
             }
             .headerProminence(.increased)
             .navigationTitle("Passcode Theme")
@@ -534,6 +567,33 @@ struct PasscodeView: View {
         ) && isDir.boolValue
     }
     
+    func clearTelephonyCache() {
+        guard mgr.sbxready else {
+            statusMessage = "Error: SBX not ready"
+            return
+        }
+        processing = true
+        statusMessage = ""
+        DispatchQueue.global(qos: .userInitiated).async {
+            guard let basePath = resolveTelephonyBasePath() else {
+                DispatchQueue.main.async {
+                    processing = false
+                    statusMessage = "Error: TelephonyUI cache not found"
+                }
+                return
+            }
+            let result = passcodeThemeManager.clearTelephonyCache(basePath: basePath)
+            DispatchQueue.main.async {
+                processing = false
+                if result.failed == 0 {
+                    statusMessage = LF("Cleared %d cache file(s). Respring or lock/unlock to reload the stock keypad.", result.removed)
+                } else {
+                    statusMessage = LF("Cleared %d, failed %d. Respring and try again.", result.removed, result.failed)
+                }
+            }
+        }
+    }
+
     func restoreTheme() {
         guard mgr.sbxready else {
             statusMessage = "Error: SBX not ready"

@@ -23,7 +23,7 @@ struct dirtyZeroView: View {
                         mgr.respring()
                     })
                     Toggle("Enable Risky Tweaks", isOn: $enableRiskyTweaks)
-                }
+                }.laraCardRow()
                 
                 ListedTweaksSection
             }

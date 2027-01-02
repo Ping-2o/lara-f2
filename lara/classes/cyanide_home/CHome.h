@@ -115,6 +115,13 @@ bool ch_tweak_undo(CHTweak tweak);
 bool ch_tweak_undo_pending_i(int tweak);
 bool ch_tweak_undo_i(int tweak);
 
+// Pullover Lite
+bool ch_pullover_apply(const char *spec, bool leftHanded);
+bool ch_pullover_stop(void);
+void ch_pullover_forget(void);
+void ch_pullover_start_loop(void);
+bool ch_pullover_loop_running(void);
+
 // Axon Lite
 bool ch_axonlite_apply(void);
 bool ch_axonlite_reset_selection(void);
@@ -139,20 +146,6 @@ void ch_floatingdock_forget(void);
 // CarPlay without Siri
 bool ch_carplay_connected(void);
 int ch_carplay_apply(void);
-
-// SBCustomizer (Cyanide delta)
-bool ch_sbcustomizer_apply(int dockIcons, int hsCols, int hsRows, bool hideLabels,
-                           bool arrangePages, int firstPageIcons, int otherPageIcons,
-                           bool autoDockApp, const char *dockAppBundleID);
-int ch_sbcustomizer_hide_home_labels(void);
-bool ch_sbcustomizer_set_home_labels_hidden(bool hidden);
-int ch_sbcustomizer_swizzle_home_labels_hidden(void);
-int ch_sbcustomizer_restore_home_labels(void);
-int ch_sbcustomizer_home_labels_hook_active(void);
-void ch_sbcustomizer_forget_home_labels_hook_state(void);
-int ch_sbcustomizer_set_dock_labels(bool show, bool mayForceShowLabels);
-int ch_sbcustomizer_swizzle_labels_shown(void);
-uint64_t ch_sbcustomizer_current_page_token(void);
 
 // Switcher Auto-Close
 bool ch_autoclose_apply_array(NSArray<NSString *> *bundleIDs);

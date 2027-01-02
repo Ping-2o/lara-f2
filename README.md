@@ -58,7 +58,8 @@
   customization/tweak collection.
 * **Tweaks tab with jinsb 2.6.0 runtime** — sources search, updates, crash attribution,
   resident SpringBoard tweaks ("Stay without lara"), script API (`setPref`, `traffic`,
-  `post`), plus Glass Control, Cyanide/Fluidity/Cylinder ports and Tweak Loader.
+  `post`), plus Cyanide/Fluidity/Cylinder ports, Saved Tweaks, Effects & Customization and
+  RepoTweaks/QuickLoader JS tweaks.
 * **Localization** — English, Simplified Chinese (`zh-Hans`), Traditional Chinese
   (`zh-Hant`), with an in-app language picker.
 
@@ -180,17 +181,14 @@ read-only Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
 ### Post-exploit tools & tweaks
 
 * File Manager (vfs namecache lookups, recursive search, file info/edit, upload/paste/share)
-* SpringBoard Customizer, Liquid Glass / **Glass Control**, dirtyZero tweak collection
+* Liquid Glass, Effects & Customization, Saved Tweaks, dirtyZero tweak collection
 * Passcode Themes (import `.passthm`/`.zip`, gallery/repos), Card Overwrite, Font Overwrite
 * MobileGestalt editor, SystemColor Patcher, Show Hidden Icons, App Decrypt, JIT Enabler
 * 3 App Bypass, Unblacklist, VarClean, Custom Overwrite, OTA Updates, Screen Time, Extra Tools
 * DarkBoard (experimental, marked Broken/disabled)
-* [Tweak Loader](docs/TWEAK_LOADER.md) — edit and preview recipes, apply Home Layout,
-  SBCustomizer, Gravity Lite, Snow, IconBounce and static Cylinder effects, and copy or apply
-  SnowBoard Lite themes.
 * **Tweaks tab (jinsb 2.6.0 runtime)** — script tweaks with sources search, updates/Update
   All, crash attribution, resident SpringBoard execution ("Stay without lara"), `setPref`,
-  `traffic`, `post`; plus Cyanide/Fluidity/Cylinder ports and Glass Control. Credits:
+  `traffic`, `post`; plus Cyanide/Fluidity/Cylinder ports. Credits:
   jinsb by **34306** ([https://github.com/34306](https://github.com/34306)).
 
 ### Localization
@@ -317,7 +315,6 @@ The in-app flags field feeds `ds_flags_*` (launch-arg style). See
 | [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Remote-only signed profile flow, profile schema, fail-closed behavior |
 | [docs/REMOTE_PROFILES.md](docs/REMOTE_PROFILES.md) | Worker endpoints, Ed25519 envelope format, ETag cache, stats, CLI test flags |
 | [docs/BUILD.md](docs/BUILD.md) | Build/sign/install, packaging, CLI modes, device safety checklist |
-| [docs/TWEAK_LOADER.md](docs/TWEAK_LOADER.md) | Tweak Loader recipes, previews and apply flow |
 | [docs/SYSTEM_TWEAKS.md](docs/SYSTEM_TWEAKS.md) | System tweaks reference |
 
 ---

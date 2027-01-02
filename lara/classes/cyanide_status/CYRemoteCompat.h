@@ -146,6 +146,7 @@ uint64_t r_nsstr_retained(const char *s);
 bool     r_responds(uint64_t obj, const char *selName);
 bool     r_responds_main(uint64_t obj, const char *selName);
 bool     r_is_objc_ptr(uint64_t ptr);
+bool     r_is_kind_of_class(uint64_t obj, uint64_t klass);
 uint64_t r_ivar_value(uint64_t obj, const char *ivarName);
 uint64_t r_dlsym_call(int timeout, const char *fnName,
                       uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,

@@ -16,7 +16,7 @@ struct OTAView: View {
                         .foregroundColor(otaDisabled ? .red : .green)
                         .monospaced()
                 }
-            }
+            }.laraCardRow()
 
             Section(
                 header: HeaderLabel(text: "Actions", icon: "wrench.and.screwdriver"),
@@ -51,7 +51,7 @@ struct OTAView: View {
                     }
                 }
                 .disabled(isWorking || !otaDisabled)
-            }
+            }.laraCardRow()
         }
         .navigationTitle("OTA Updates")
         .onAppear {

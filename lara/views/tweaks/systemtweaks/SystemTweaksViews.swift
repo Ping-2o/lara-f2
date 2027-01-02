@@ -17,8 +17,8 @@ struct SystemTweaksView: View {
             domains: SystemTweaksCatalog.domains,
             groupOrder: SystemTweaksCatalog.groups,
             navigationTitle: "System Tweaks",
-            intro: "Hidden SpringBoard and system preference switches. Apply, then respring; some keys need a reboot to stick. Keys are based on Nugget and the Samae/Facet catalogs.",
-            respringOnApply: true,
+            intro: "Hidden SpringBoard and system preference switches. Changes are saved without a respring; feature flags and some keys need a reboot to stick. Keys are based on Nugget and the Samae/Facet catalogs.",
+            respringOnApply: false,
             initiallyExpandedGroups: ["Feature Flags"]
         )
     }

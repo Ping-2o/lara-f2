@@ -295,6 +295,12 @@ final class PreferenceTweaksModel: ObservableObject {
             var failures: [String] = []
             var warnings: [String] = []
             var touched = Set<PrefDomain>()
+            var titles: [String: String] = [:]
+            for tweak in availableTweaks {
+                titles[tweak.key] = tweak.title
+                for companion in tweak.companionKeys { titles[companion] = tweak.title }
+                for companion in tweak.companionWrites { titles[companion.key] = tweak.title }
+            }
             for domain in perDomain.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
                 guard let changes = perDomain[domain], !changes.isEmpty else { continue }
                 let result = self.store.write(
@@ -305,6 +311,13 @@ final class PreferenceTweaksModel: ObservableObject {
                 )
                 if result.ok {
                     touched.insert(domain)
+                    TweakProfileStore.shared.updateSavedPreferenceOverrides(
+                        domain: domain.rawValue,
+                        changes: changes,
+                        titles: titles,
+                        needsRespring: domain.needsRespring,
+                        requiresReboot: domain.requiresReboot
+                    )
                 } else if domain == .springboard {
                     // SpringBoard's own plist is only a mirror of the global
                     // keys; a failed mirror should not discard the primary write.
@@ -323,7 +336,7 @@ final class PreferenceTweaksModel: ObservableObject {
                     self.baseline = desired
                     self.baselineSliderValues = desiredSliders
                     self.resultNeedsReboot = touched.contains { $0.requiresReboot }
-                    self.resultWantsRespring = touched.contains { $0.needsRespring } && respringOnApply && !self.resultNeedsReboot
+                    self.resultWantsRespring = false // persistent preference writes never require a respring
                     var message = self.successMessage(for: touched)
                     if !warnings.isEmpty {
                         message += "\n\nSome SpringBoard mirror keys could not be written:\n" + warnings.joined(separator: "\n")
@@ -352,7 +365,7 @@ final class PreferenceTweaksModel: ObservableObject {
             return "Safari preferences saved. Force-quit and reopen Safari to apply."
         }
         if domains.contains(where: { $0.needsRespring }) {
-            return "Changes written. Respring to apply SpringBoard changes; reboot if a tweak does not stick."
+            return "Changes written. No respring required; SpringBoard picks them up as it reloads (reboot if a tweak needs it to stick)."
         }
         return "Changes written. A restart or reboot may be needed for them to take effect."
     }
@@ -378,13 +391,18 @@ final class PreferenceTweaksModel: ObservableObject {
             guard let self else { return }
             let result = self.store.restore(domains: domainsToRestore, mgr: self.mgr)
             let backup = self.store.hasBackup(domains: domainsToRestore)
+            if result.ok {
+                TweakProfileStore.shared.clearSavedPreferenceOverrides(
+                    domains: Set(result.touchedDomains.map { $0.rawValue })
+                )
+            }
 
             DispatchQueue.main.async {
                 self.busy = false
                 self.hasBackup = backup
                 let touched = result.touchedDomains
                 self.resultNeedsReboot = result.ok && touched.contains { $0.requiresReboot }
-                self.resultWantsRespring = result.ok && touched.contains { $0.needsRespring } && !self.resultNeedsReboot
+                self.resultWantsRespring = false // persistent preference restores never require a respring
                 var message = result.message
                 if result.ok && self.resultNeedsReboot {
                     message += " Reboot to apply feature flags and UIKit animation overrides."

@@ -152,17 +152,23 @@ enum { R_DELAY_NOT_SCHEDULED = 0, R_DELAY_SCHEDULED = 1, R_DELAY_UNKNOWN = 2 };
 int      r_invoke_after_delay(uint64_t obj, const char *selName, const void *a0, size_t a0Size, double delay);
 bool     r_responds_main(uint64_t obj, const char *selName);
 bool     r_is_objc_ptr(uint64_t ptr);
+bool     r_is_kind_of_class(uint64_t obj, uint64_t klass);
 uint64_t r_ivar_value(uint64_t obj, const char *ivarName);
 uint64_t r_dlsym_call(int timeout, const char *fnName,
                       uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
                       uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7);
 uint64_t r_msg2_main_retained(uint64_t obj, const char *selName);
 void     r_release(uint64_t obj);
+void     ch_r_release_main_async(uint64_t obj);
+bool     ch_r_invoke_on_main_wait(uint64_t inv);
 int      r_array_items_of_class(uint64_t array, uint64_t cls, uint64_t *out, int cap);
 uint64_t r_invocation_retained(uint64_t sample, const char *selName,
                                const void *arg, size_t argSize);
 bool     r_invocation_invoke_main(uint64_t inv, uint64_t target);
 bool     r_read_nsstring(uint64_t str, char *out, size_t outLen);
+bool     ch_r_read_cstring(uint64_t addr, char *out, size_t outLen);
+bool     ch_r_object_class_name(uint64_t obj, char *out, size_t outLen);
+bool     ch_r_method_type_encoding(uint64_t obj, const char *selName, char *out, size_t outLen);
 
 // Low-level memory helpers on the active session.
 bool     ch_remote_read(uint64_t src, void *dst, uint64_t size);

@@ -21,6 +21,65 @@ static int gCHRemoteLastPid = 0;
 static uint64_t gCHRemoteLastTask = 0;
 static uint64_t gCHRemoteGeneration = 0;
 static pthread_mutex_t gCHRemoteLock = PTHREAD_MUTEX_INITIALIZER;
+
+// Per-thread RemoteCall override used by app-targeted jinsb engines. All
+// r_* helpers resolve the session through ch_remote_get_session(), so a
+// background injection thread can talk to Telegram while every other lara
+// thread keeps using the global SpringBoard session.
+#define R_THREAD_SESSION_MAX 4
+typedef struct {
+    uintptr_t proc;
+    uint64_t gen;
+} RThreadSession;
+static __thread RThreadSession tRThreadSessions[R_THREAD_SESSION_MAX];
+static __thread int tRThreadSessionDepth = 0;
+
+static pthread_mutex_t gGenMapLock = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t gGenCounter = 0;
+typedef struct { int pid; uint64_t task; uint64_t gen; } RGenMapEntry;
+static RGenMapEntry gGenMap[16];
+static int gGenMapNext = 0;
+
+static uint64_t r_generation_for_target(int pid, uint64_t task) {
+    pthread_mutex_lock(&gGenMapLock);
+    for (int i = 0; i < 16; i++) {
+        if (gGenMap[i].gen && gGenMap[i].pid == pid && gGenMap[i].task == task) {
+            uint64_t gen = gGenMap[i].gen;
+            pthread_mutex_unlock(&gGenMapLock);
+            return gen;
+        }
+    }
+    uint64_t gen = ++gGenCounter;
+    gGenMap[gGenMapNext].pid = pid;
+    gGenMap[gGenMapNext].task = task;
+    gGenMap[gGenMapNext].gen = gen;
+    gGenMapNext = (gGenMapNext + 1) % 16;
+    pthread_mutex_unlock(&gGenMapLock);
+    return gen;
+}
+
+static bool ch_remote_push_thread_session(RemoteCall *proc) {
+    if (!proc) return false;
+    if (tRThreadSessionDepth >= R_THREAD_SESSION_MAX) {
+        ch_logf("[jinsb] thread session stack overflow\n");
+        return false;
+    }
+    int pid = (int)proc.pid;
+    uint64_t task = proc.taskAddr;
+    tRThreadSessions[tRThreadSessionDepth].proc = (uintptr_t)(__bridge void *)proc;
+    tRThreadSessions[tRThreadSessionDepth].gen =
+        (pid > 0 && task) ? r_generation_for_target(pid, task) : ++gGenCounter;
+    tRThreadSessionDepth++;
+    return true;
+}
+
+static void ch_remote_pop_thread_session(void) {
+    if (tRThreadSessionDepth > 0) {
+        tRThreadSessionDepth--;
+        tRThreadSessions[tRThreadSessionDepth].proc = 0;
+        tRThreadSessions[tRThreadSessionDepth].gen = 0;
+    }
+}
 static pthread_mutex_t gOpLock = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t gOpCond = PTHREAD_COND_INITIALIZER;
 static int gOpActiveCount = 0;
@@ -87,7 +146,7 @@ void ch_remote_set_session(RemoteCall *proc) {
     }
     bool sameTarget = (pid > 0 && task != 0 &&
                        pid == gCHRemoteLastPid && task == gCHRemoteLastTask);
-    if (!sameTarget) gCHRemoteGeneration++;
+    if (!sameTarget) gCHRemoteGeneration = r_generation_for_target(pid, task);
     gCHRemoteLastPid = pid;
     gCHRemoteLastTask = task;
     gCHRemoteProc = proc;
@@ -97,6 +156,10 @@ void ch_remote_set_session(RemoteCall *proc) {
 }
 
 RemoteCall *ch_remote_get_session(void) {
+    if (tRThreadSessionDepth > 0) {
+        RThreadSession *ts = &tRThreadSessions[tRThreadSessionDepth - 1];
+        if (ts->proc) return (__bridge RemoteCall *)(void *)ts->proc;
+    }
     pthread_mutex_lock(&gCHRemoteLock);
     RemoteCall *p = gCHRemoteProc;
     pthread_mutex_unlock(&gCHRemoteLock);
@@ -114,6 +177,9 @@ int remote_call_current_pid(void) {
 }
 
 uint64_t remote_call_current_process_generation(void) {
+    if (tRThreadSessionDepth > 0) {
+        return tRThreadSessions[tRThreadSessionDepth - 1].gen;
+    }
     pthread_mutex_lock(&gCHRemoteLock);
     uint64_t gen = gCHRemoteGeneration;
     pthread_mutex_unlock(&gCHRemoteLock);
@@ -193,11 +259,22 @@ static uint64_t gRoundTripCount = 0;
 static uint64_t gMainCallCount = 0;
 static uint64_t gMainWaitUS = 0;
 
+// Execute an NSInvocation -invoke on SpringBoard's main queue via
+// dispatch_sync_f(dispatch_get_main_queue(), inv, (dispatch_function_t)invoke_IMP).
+// We deliberately do NOT use -[NSObject performSelectorOnMainThread:...] on
+// iOS 27: Foundation's -[NSThread _nq:] holds the main NSThread @synchronized
+// lock across CFRunLoopWakeUp, which lock-inverts against the main thread's
+// CFRunLoop lock inside __NSThreadPerformPerform and watchdog-kills SpringBoard
+// (stackshots 2026-12-31 03:05 / 03:40 / 03:54).
+static bool r_invoke_invocation_on_main_sync(uint64_t inv);
+
 // Sends a prepared invocation to SpringBoard's main thread and waits.
 static void r_invoke_on_main_wait(uint64_t inv, uint64_t performSel, uint64_t invokeSel)
 {
+    (void)performSel;
+    (void)invokeSel;
     uint64_t t0 = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
-    r_msg(inv, performSel, invokeSel, 0, 1, 0);
+    r_invoke_invocation_on_main_sync(inv);
     uint64_t t1 = clock_gettime_nsec_np(CLOCK_MONOTONIC_RAW);
     __atomic_fetch_add(&gMainCallCount, 1, __ATOMIC_RELAXED);
     __atomic_fetch_add(&gMainWaitUS, (t1 - t0) / 1000, __ATOMIC_RELAXED);
@@ -623,7 +700,13 @@ uint64_t r_alloc_str(const char *s)
     if (!s) return 0;
     uint64_t len = strlen(s) + 1;
     uint64_t buf = r_call_stable(R_TIMEOUT, "malloc", len, 0, 0, 0, 0, 0, 0, 0);
-    if (buf) ch_remote_writeStr(buf, s);
+    if (!buf) return 0;
+    // Never pass an unwritten buffer to sel_registerName/objc_getClass:
+    // that produced a garbage dynamic selector and crashed SpringBoard.
+    if (!ch_remote_writeStr(buf, s)) {
+        r_free(buf);
+        return 0;
+    }
     return buf;
 }
 
@@ -731,27 +814,88 @@ static uint64_t r_method_signature(uint64_t obj, uint64_t sel)
 {
     if (!r_is_objc_ptr(obj) || !sel) return 0;
 
-    uint64_t sigSel = r_sel("methodSignatureForSelector:");
-    uint64_t sig = r_msg_retained_return(obj, sigSel, sel, 0, 0, 0);
-    if (r_is_objc_ptr(sig)) return sig;
-
+    // Resolve the signature through the ObjC runtime first. r_msg_main is
+    // meant to keep UIKit objects on SpringBoard's main thread, but the old
+    // order sent -methodSignatureForSelector: to the object from lara's
+    // synthetic thread before marshaling. On iOS 27 that raced SpringBoard's
+    // main thread (and crashed / returned garbage for SBIconListView walks).
     uint64_t cls = r_call_stable(R_TIMEOUT, "object_getClass",
                                  obj, 0, 0, 0, 0, 0, 0, 0);
-    if (!r_is_objc_ptr(cls)) return 0;
+    if (r_is_objc_ptr(cls)) {
+        uint64_t method = r_call_stable(R_TIMEOUT, "class_getInstanceMethod",
+                                        cls, sel, 0, 0, 0, 0, 0, 0);
+        if (method) {
+            uint64_t types = r_call_stable(R_TIMEOUT, "method_getTypeEncoding",
+                                           method, 0, 0, 0, 0, 0, 0, 0);
+            uint64_t NSMethodSignature = r_is_objc_ptr(types)
+                ? r_class("NSMethodSignature") : 0;
+            if (r_is_objc_ptr(NSMethodSignature)) {
+                uint64_t sig = r_msg_retained_return(NSMethodSignature,
+                                                     r_sel("signatureWithObjCTypes:"),
+                                                     types, 0, 0, 0);
+                if (r_is_objc_ptr(sig)) return sig;
+            }
+        }
+    }
 
-    uint64_t method = r_call_stable(R_TIMEOUT, "class_getInstanceMethod",
-                                    cls, sel, 0, 0, 0, 0, 0, 0);
-    if (!method) return 0;
+    return r_msg_retained_return(obj, r_sel("methodSignatureForSelector:"),
+                                 sel, 0, 0, 0);
+}
 
-    uint64_t types = r_call_stable(R_TIMEOUT, "method_getTypeEncoding",
-                                   method, 0, 0, 0, 0, 0, 0, 0);
-    if (!types) return 0;
+// Cache class -> superclass and (class, target) -> kind verdicts so walking a
+// SpringBoard view tree costs one runtime RPC per unique class instead of
+// several per view.
+static pthread_mutex_t gKindCacheLock = PTHREAD_MUTEX_INITIALIZER;
+enum { R_KIND_CACHE_CAP = 256 };
+static struct { uint64_t cls; uint64_t superCls; uint64_t gen; } gSuperCache[R_KIND_CACHE_CAP];
+static struct { uint64_t cls; uint64_t target; uint64_t gen; bool result; } gKindCache[R_KIND_CACHE_CAP];
 
-    uint64_t NSMethodSignature = r_class("NSMethodSignature");
-    if (!r_is_objc_ptr(NSMethodSignature)) return 0;
-    return r_msg_retained_return(NSMethodSignature,
-                                 r_sel("signatureWithObjCTypes:"),
-                                 types, 0, 0, 0);
+static uint64_t r_cached_superclass(uint64_t cls, uint64_t gen)
+{
+    for (int i = 0; i < R_KIND_CACHE_CAP; i++) {
+        if (gSuperCache[i].cls == cls && gSuperCache[i].gen == gen)
+            return gSuperCache[i].superCls;
+    }
+    uint64_t sup = r_call_stable(R_TIMEOUT, "class_getSuperclass",
+                                 cls, 0, 0, 0, 0, 0, 0, 0);
+    static int next = 0;
+    int slot = next++ % R_KIND_CACHE_CAP;
+    gSuperCache[slot].cls = cls;
+    gSuperCache[slot].superCls = sup;
+    gSuperCache[slot].gen = gen;
+    return sup;
+}
+
+bool r_is_kind_of_class(uint64_t obj, uint64_t klass)
+{
+    if (!r_is_objc_ptr(obj) || !r_is_objc_ptr(klass)) return false;
+    uint64_t gen = remote_call_current_process_generation();
+    uint64_t objCls = r_call_stable(R_TIMEOUT, "object_getClass",
+                                    obj, 0, 0, 0, 0, 0, 0, 0);
+    if (!r_is_objc_ptr(objCls)) return false;
+    pthread_mutex_lock(&gKindCacheLock);
+    for (int i = 0; i < R_KIND_CACHE_CAP; i++) {
+        if (gKindCache[i].cls == objCls && gKindCache[i].target == klass &&
+            gKindCache[i].gen == gen) {
+            bool hit = gKindCache[i].result;
+            pthread_mutex_unlock(&gKindCacheLock);
+            return hit;
+        }
+    }
+    bool match = false;
+    uint64_t cls = objCls;
+    for (int depth = 0; r_is_objc_ptr(cls) && depth < 64; depth++) {
+        if (cls == klass) { match = true; break; }
+        cls = r_cached_superclass(cls, gen);
+    }
+    static int nextKind = 0;
+    int slot = nextKind++ % R_KIND_CACHE_CAP;
+    gKindCache[slot].cls = objCls;
+    gKindCache[slot].target = klass;
+    gKindCache[slot].gen = gen;
+    gKindCache[slot].result = match;
+    pthread_mutex_unlock(&gKindCacheLock);
+    return match;
 }
 
 static bool r_write_remote_arg(uint64_t remoteBuf, const void *arg, size_t argSize, size_t remoteSize)
@@ -816,11 +960,12 @@ static bool r_write_remote_arg(uint64_t remoteBuf, const void *arg, size_t argSi
 // unrelated process. Every entry, the scratch buffer and the keep ring are
 // also tagged with remote_call_current_process_generation(); entries of an
 // older incarnation of the same pid are dropped locally and never messaged.
-#define R_INV_CACHE_CAP 128
+#define R_INV_CACHE_CAP 256
 #define R_INV_ARG_SLOT  64
 #define R_INV_RET_SLOT  64
 #define R_INV_SCRATCH   (4 * R_INV_ARG_SLOT + R_INV_RET_SLOT)
-#define R_INV_KEEP_CAP  512
+#define R_INV_KEEP_CAP  128
+#define R_INV_KEEP_SESSIONS 4
 
 typedef struct {
     int pid;
@@ -836,53 +981,191 @@ typedef struct {
 
 static pthread_mutex_t gInvLock = PTHREAD_MUTEX_INITIALIZER;
 static RemoteInvocationEntry gInvCache[R_INV_CACHE_CAP];
+static RemoteInvocationEntry gInvNoEntry;
 static uint64_t gInvClock = 0;
 static int gInvScratchPid = 0;
 static uint64_t gInvScratchGen = 0;
 static uint64_t gInvScratch = 0;   // 4 argument slots, then the return slot
-static int gInvKeepPid = 0;
-static uint64_t gInvKeepGen = 0;
-static uint64_t gInvKeep[R_INV_KEEP_CAP];
-static int gInvKeepNext = 0;
+typedef struct {
+    int pid;
+    uint64_t gen;
+    int next;
+    uint64_t objs[R_INV_KEEP_CAP];
+} RInvKeepRing;
+static RInvKeepRing gInvKeepRings[R_INV_KEEP_SESSIONS];
 
-// Release on SpringBoard's main thread, async: a release can be the last one,
-// and a UIView (or an array of them) must not be deallocated on our worker.
+#define R_IMP_CACHE_CAP 64
+static uint64_t gImpCacheGen[R_IMP_CACHE_CAP];
+static uint64_t gImpCacheCls[R_IMP_CACHE_CAP];
+static uint64_t gImpCacheSel[R_IMP_CACHE_CAP];
+static uint64_t gImpCacheImp[R_IMP_CACHE_CAP];
+static int gImpCacheNext = 0;
+static pthread_mutex_t gImpCacheLock = PTHREAD_MUTEX_INITIALIZER;
+
+static uint64_t r_imp_for_class_sel(uint64_t cls, uint64_t sel)
+{
+    if (!cls || !sel) return 0;
+    uint64_t gen = remote_call_current_process_generation();
+    pthread_mutex_lock(&gImpCacheLock);
+    for (int i = 0; i < R_IMP_CACHE_CAP; i++) {
+        if (gImpCacheGen[i] == gen && gImpCacheCls[i] == cls && gImpCacheSel[i] == sel) {
+            uint64_t hit = gImpCacheImp[i];
+            pthread_mutex_unlock(&gImpCacheLock);
+            return hit;
+        }
+    }
+    pthread_mutex_unlock(&gImpCacheLock);
+    uint64_t method = r_dlsym_call(R_TIMEOUT, "class_getInstanceMethod",
+                                   cls, sel, 0, 0, 0, 0, 0, 0);
+    if (!method) return 0;
+    uint64_t imp = r_dlsym_call(R_TIMEOUT, "method_getImplementation",
+                                method, 0, 0, 0, 0, 0, 0, 0);
+    if (!imp) return 0;
+    pthread_mutex_lock(&gImpCacheLock);
+    int slot = gImpCacheNext;
+    gImpCacheNext = (gImpCacheNext + 1) % R_IMP_CACHE_CAP;
+    gImpCacheGen[slot] = gen;
+    gImpCacheCls[slot] = cls;
+    gImpCacheSel[slot] = sel;
+    gImpCacheImp[slot] = imp;
+    pthread_mutex_unlock(&gImpCacheLock);
+    return imp;
+}
+
+// Resolve the target's main dispatch queue inside the target process. A plain
+// app can have a different dyld shared-cache slide than lara; then lara's
+// &_dispatch_main_q is a data pointer that does not exist at that address in
+// the app. Target dlsym returns the queue address for the target itself.
+static pthread_mutex_t gMainQCacheLock = PTHREAD_MUTEX_INITIALIZER;
+static struct { int pid; uint64_t gen; uint64_t addr; } gMainQCache[8];
+static int gMainQCacheNext = 0;
+
+static uint64_t r_target_main_queue(void)
+{
+    int pid = remote_call_current_pid();
+    uint64_t gen = remote_call_current_process_generation();
+    if (pid > 0 && gen) {
+        pthread_mutex_lock(&gMainQCacheLock);
+        for (int i = 0; i < 8; i++) {
+            if (gMainQCache[i].addr && gMainQCache[i].pid == pid && gMainQCache[i].gen == gen) {
+                uint64_t hit = gMainQCache[i].addr;
+                pthread_mutex_unlock(&gMainQCacheLock);
+                return hit;
+            }
+        }
+        pthread_mutex_unlock(&gMainQCacheLock);
+    }
+    uint64_t addr = 0;
+    uint64_t name = r_alloc_str("_dispatch_main_q");
+    if (name) {
+        addr = r_call_stable(R_TIMEOUT, "dlsym", (uint64_t)-2, name, 0, 0, 0, 0, 0, 0);
+        r_free(name);
+    }
+    if (!addr) addr = (uint64_t)dispatch_get_main_queue();
+    if (addr && pid > 0 && gen) {
+        pthread_mutex_lock(&gMainQCacheLock);
+        gMainQCache[gMainQCacheNext].pid = pid;
+        gMainQCache[gMainQCacheNext].gen = gen;
+        gMainQCache[gMainQCacheNext].addr = addr;
+        gMainQCacheNext = (gMainQCacheNext + 1) % 8;
+        pthread_mutex_unlock(&gMainQCacheLock);
+    }
+    return addr;
+}
+
+static bool r_invoke_invocation_on_main_sync(uint64_t inv)
+{
+    if (!r_is_objc_ptr(inv)) { t_r_last_ok = false; return false; }
+    uint64_t mainQ = r_target_main_queue();
+    if (!mainQ) { t_r_last_ok = false; return false; }
+    uint64_t invCls = r_class("NSInvocation");
+    uint64_t invokeSel = r_sel("invoke");
+    uint64_t imp = r_imp_for_class_sel(invCls, invokeSel);
+    if (!imp) { t_r_last_ok = false; return false; }
+    r_dlsym_call(R_TIMEOUT, "dispatch_sync_f",
+                 mainQ, inv, imp, 0, 0, 0, 0, 0);
+    bool ok = r_last_call_ok();
+    t_r_last_ok = ok;
+    return ok;
+}
+
+// Release on SpringBoard's main thread synchronously: a release can be the
+// last one, and a UIView (or an array of them) must not be deallocated on our
+// worker. Uses dispatch_sync_f with the class's -release IMP instead of
+// performSelectorOnMainThread (see the deadlock note above).
 static void r_release_on_main_async(uint64_t obj)
 {
-    if (!obj) return;
-    r_msg(obj, r_sel("performSelectorOnMainThread:withObject:waitUntilDone:"),
-          r_sel("release"), 0, 0, 0);
+    if (!r_is_objc_ptr(obj)) return;
+    uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass",
+                                obj, 0, 0, 0, 0, 0, 0, 0);
+    if (!cls) return;
+    uint64_t relSel = r_sel("release");
+    uint64_t relImp = r_imp_for_class_sel(cls, relSel);
+    if (!relImp) return;
+    uint64_t mainQ = r_target_main_queue();
+    if (!mainQ) return;
+    r_dlsym_call(R_TIMEOUT, "dispatch_sync_f",
+                 mainQ, obj, relImp, 0, 0, 0, 0, 0);
 }
 
 static void r_inv_keep(int pid, uint64_t gen, uint64_t obj)
 {
-    if (gInvKeepPid != pid || gInvKeepGen != gen) {   // new process: the old entries died with it
-        memset(gInvKeep, 0, sizeof(gInvKeep));
-        gInvKeepNext = 0;
-        gInvKeepPid = pid;
-        gInvKeepGen = gen;
+    RInvKeepRing *ring = NULL;
+    int emptySlot = -1;
+    for (int i = 0; i < R_INV_KEEP_SESSIONS; i++) {
+        RInvKeepRing *r = &gInvKeepRings[i];
+        if (r->pid == pid && r->gen == gen) { ring = r; break; }
+        if (r->pid == 0 && emptySlot < 0) emptySlot = i;
+    }
+    if (!ring) {
+        // Never touch another live session's ring: a release would run in the
+        // wrong process. Reuse an empty slot; if all are occupied, drop the
+        // oldest ring's tracked retains (small leak, safe).
+        if (emptySlot < 0) emptySlot = 0;
+        ring = &gInvKeepRings[emptySlot];
+        memset(ring, 0, sizeof(*ring));
+        ring->pid = pid;
+        ring->gen = gen;
     }
     r_msg(obj, r_sel("retain"), 0, 0, 0, 0);
-    uint64_t old = gInvKeep[gInvKeepNext];
-    gInvKeep[gInvKeepNext] = obj;
-    gInvKeepNext = (gInvKeepNext + 1) % R_INV_KEEP_CAP;
-    r_release_on_main_async(old);
+    uint64_t old = ring->objs[ring->next];
+    ring->objs[ring->next] = obj;
+    ring->next = (ring->next + 1) % R_INV_KEEP_CAP;
+    if (old) r_release_on_main_async(old);
 }
 
 static RemoteInvocationEntry *r_inv_entry(int pid, uint64_t gen, uint64_t obj, uint64_t cls, uint64_t sel)
 {
-    RemoteInvocationEntry *victim = &gInvCache[0];
+    RemoteInvocationEntry *victim = NULL;
     for (int i = 0; i < R_INV_CACHE_CAP; i++) {
         RemoteInvocationEntry *e = &gInvCache[i];
         if (e->pid == pid && e->gen == gen && e->cls == cls && e->sel == sel) {
             e->lastUse = ++gInvClock;
             return e;
         }
-        if (e->pid == 0) { victim = e; break; }
-        if (e->lastUse < victim->lastUse) victim = e;
     }
-    // Evict (an invocation from a dead process is just dropped).
-    if (victim->pid == pid && victim->gen == gen && victim->inv) r_release_on_main_async(victim->inv);
+    // Evict only an entry from the SAME process incarnation, so releasing its
+    // invocation happens through the right session. Empty slots come next.
+    for (int i = 0; i < R_INV_CACHE_CAP; i++) {
+        RemoteInvocationEntry *e = &gInvCache[i];
+        if (e->pid == pid && e->gen == gen) {
+            if (!victim || e->lastUse < victim->lastUse) victim = e;
+        }
+    }
+    if (!victim) {
+        for (int i = 0; i < R_INV_CACHE_CAP; i++) {
+            if (gInvCache[i].pid == 0) { victim = &gInvCache[i]; break; }
+        }
+    }
+    if (!victim) {
+        // Cache full of other live sessions: fall back to the slow path
+        // instead of evicting an invocation owned by another process.
+        memset(&gInvNoEntry, 0, sizeof(gInvNoEntry));
+        return &gInvNoEntry;
+    }
+    if (victim->pid == pid && victim->gen == gen && victim->inv) {
+        r_release_on_main_async(victim->inv);
+    }
     memset(victim, 0, sizeof(*victim));
 
     uint64_t inv = 0, numUserArgs = 0, retLen = 0;
@@ -1248,20 +1531,15 @@ static bool r_msg2_main_async_args(uint64_t obj, const char *selName,
         return false;
     }
 
-    r_msg(inv, performSel, invokeSel, 0, 0, 0);
-    bool ok = t_r_last_ok;
+    // Run -invoke on the main queue synchronously via dispatch_sync_f (never
+    // via performSelectorOnMainThread; see the deadlock note above).
+    (void)performSel;
+    (void)invokeSel;
+    bool ok = r_invoke_invocation_on_main_sync(inv);
     t_r_async_maybe_ran = !ok;
     if (!ok) ch_logf("[R_OBJC] async main-thread dispatch failed (completion unknown)\n");
-    // performSelectorOnMainThread: retains the receiver until it has run.
-    r_msg2(inv, "release", 0, 0, 0, 0);
-
-    // Fire-and-forget: the main thread may still be running this when we
-    // return, so the next remote interaction owes a settle. Record the debt
-    // for an UNKNOWN outcome too: a lost reply can mean the invocation is
-    // still queued on the main thread, and an unsettled dependent read or
-    // mutation would race it. A debt for a call that truly never ran only
-    // costs one settle delay — the safe side.
-    r_settle_owe();
+    // Main is done with the invocation; release it on the main thread.
+    r_release_on_main_async(inv);
     return ok;
 }
 
@@ -1455,16 +1733,10 @@ uint64_t r_perform_main(uint64_t obj, uint64_t sel, uint64_t object, bool wait)
         return r_msg_main(obj, sel, object, 0, 0, 0);
     }
 
-    uint64_t performSel = r_sel("performSelectorOnMainThread:withObject:waitUntilDone:");
-    if (!performSel) return 0;
-    uint64_t ret = r_msg(obj, performSel, sel, object, wait ? 1 : 0, 0);
-    if (!wait) {
-        // No-wait is fire-and-forget (r_msg2_main_async without the
-        // invocation): the selector may run after we return — even when the
-        // reply was lost — so the next remote interaction owes a settle.
-        r_settle_owe();
-    }
-    return ret;
+    // Run the selector on the main thread through our NSInvocation +
+    // dispatch_sync_f path; never performSelectorOnMainThread (deadlock).
+    (void)wait;
+    return r_msg_main(obj, sel, object, 0, 0, 0);
 }
 
 uint64_t r_cfstr(const char *s)
@@ -1556,18 +1828,28 @@ void r_release(uint64_t obj)
     r_msg(obj, r_sel("release"), 0, 0, 0, 0);
 }
 
+void ch_r_release_main_async(uint64_t obj)
+{
+    if (!r_is_objc_ptr(obj)) return;
+    r_release_on_main_async(obj);
+}
+
+bool ch_r_invoke_on_main_wait(uint64_t inv)
+{
+    return r_invoke_invocation_on_main_sync(inv);
+}
+
 int r_array_items_of_class(uint64_t array, uint64_t cls, uint64_t *out, int cap)
 {
     if (!r_is_objc_ptr(array) || cap <= 0) return 0;
     uint64_t n = r_msg(array, r_sel("count"), 0, 0, 0, 0);
     if (n > 512) n = 512;
     uint64_t selObjAt = r_sel("objectAtIndex:");
-    uint64_t selKind  = r_sel("isKindOfClass:");
     int found = 0;
     for (uint64_t i = 0; i < n && found < cap; i++) {
         uint64_t v = r_msg(array, selObjAt, i, 0, 0, 0);
         if (!r_is_objc_ptr(v)) continue;
-        if (cls && !r_msg(v, selKind, cls, 0, 0, 0)) continue;
+        if (cls && !r_is_kind_of_class(v, cls)) continue;
         out[found++] = v;
     }
     return found;
@@ -1642,5 +1924,666 @@ bool r_read_nsstring(uint64_t str, char *out, size_t outLen)
 
     r_free(buf);
     return copied;
+}
+
+bool ch_r_read_cstring(uint64_t addr, char *out, size_t outLen)
+{
+    if (!addr || !out || outLen < 2) return false;
+    out[0] = '\0';
+    // class names / method type encodings live in the dyld shared cache, which
+    // ch_remote_read() cannot map with the shmem page helper. Copy the string
+    // into a target heap buffer first, then read that writable page.
+    uint64_t len = r_dlsym_call(R_TIMEOUT, "strlen", addr, 0, 0, 0, 0, 0, 0, 0);
+    if (!r_last_call_ok() || len == 0 || len >= outLen) return false;
+    uint64_t buf = r_dlsym_call(R_TIMEOUT, "malloc", len + 1, 0, 0, 0, 0, 0, 0, 0);
+    if (!buf || !r_last_call_ok()) return false;
+    uint64_t copied = r_dlsym_call(R_TIMEOUT, "memcpy", buf, addr, len + 1, 0, 0, 0, 0, 0);
+    if (!r_last_call_ok() || copied != buf || !ch_remote_read(buf, out, len + 1)) {
+        r_free(buf);
+        out[0] = '\0';
+        return false;
+    }
+    out[len] = '\0';
+    r_free(buf);
+    return true;
+}
+
+bool ch_r_object_class_name(uint64_t obj, char *out, size_t outLen)
+{
+    if (!obj || !out || outLen < 2) return false;
+    uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass", obj, 0, 0, 0, 0, 0, 0, 0);
+    if (!cls) return false;
+    uint64_t nm = r_dlsym_call(R_TIMEOUT, "class_getName", cls, 0, 0, 0, 0, 0, 0, 0);
+    return ch_r_read_cstring(nm, out, outLen);
+}
+
+bool ch_r_method_type_encoding(uint64_t obj, const char *selName, char *out, size_t outLen)
+{
+    if (!obj || !selName || !out || outLen < 2) return false;
+    uint64_t sel = r_sel(selName);
+    if (!sel) return false;
+    uint64_t cls = r_dlsym_call(R_TIMEOUT, "object_getClass", obj, 0, 0, 0, 0, 0, 0, 0);
+    if (!cls) return false;
+    uint64_t method = r_dlsym_call(R_TIMEOUT, "class_getInstanceMethod", cls, sel, 0, 0, 0, 0, 0, 0);
+    if (!method) return false;
+    uint64_t enc = r_dlsym_call(R_TIMEOUT, "method_getTypeEncoding", method, 0, 0, 0, 0, 0, 0, 0);
+    return ch_r_read_cstring(enc, out, outLen);
+}
+
+// ===========================================================================
+// jinsb resident engine port (based on 34306/jinsb Resident.m + resident.js)
+// Runs JavaScriptCore inside SpringBoard with TouchML blocks and native
+// imp_implementationWithBlock hooks, so scripts survive lara backgrounding.
+// ===========================================================================
+#include <sys/sysctl.h>
+#import <UIKit/UIKit.h>
+#import "JinsbResidentJS.h"
+
+// The resident engine must run exactly like jinsb: every JSC/TouchML/ObjC call
+// goes through SpringBoard's MAIN thread. JavaScriptCore's script VM is only
+// safe on one thread, and TouchML hooks/timers enter the same VM from main.
+// Running JSContext creation/evaluate on our synthetic RemoteCall worker while
+// main evaluates scripts caused EXC_ARM_PAC_FAIL, WTF::String::String
+// doesNotRecognizeSelector aborts, and MTE guard faults in the worker's
+// pthread_exit TSD cleanup (build 190/191 SpringBoard crashes).
+static pthread_mutex_t gJinsbMainLock = PTHREAD_MUTEX_INITIALIZER;
+static uint64_t gJinsbCallGen = 0;
+static uint64_t gJinsbCallSig = 0;
+static uint64_t gJinsbCallInv = 0;
+static uint64_t gJinsbCallBuf = 0;
+
+static uint64_t jr_pool_push(void) {
+    return r_call_stable(R_TIMEOUT, "objc_autoreleasePoolPush", 0,0,0,0,0,0,0,0);
+}
+static void jr_pool_pop(uint64_t token) {
+    if (!token) return;
+    r_call_stable(R_TIMEOUT, "objc_autoreleasePoolPop", token, 0,0,0,0,0,0,0);
+}
+static void jr_release_main(uint64_t obj) {
+    if (obj) r_release_on_main_async(obj);
+}
+#define JINSB_SYM_CACHE_CAP 128
+typedef struct {
+    int pid;
+    uint64_t gen;
+    char name[72];
+    uint64_t addr;
+} JinsbSymCacheEntry;
+static pthread_mutex_t gJinsbSymCacheLock = PTHREAD_MUTEX_INITIALIZER;
+static JinsbSymCacheEntry gJinsbSymCache[JINSB_SYM_CACHE_CAP];
+static int gJinsbSymCacheNext = 0;
+
+static uint64_t jr_target_dlsym(const char *fn) {
+    // Resolve INSIDE the target. -[NSInvocation invokeUsingIMP:] uses the
+    // arm64e-authenticated function pointer as-is; a pointer returned by
+    // lara's dlsym crashes the target in __invoking___ with EXC_ARM_PAC_FAIL.
+    // The target's dlsym returns a pointer signed for its own process.
+    //
+    // Cache every successful lookup per process generation. After a large
+    // resident tweak starts, target dlsym can start returning NULL for new
+    // lookups; the resident engine must still be able to find its own
+    // associated JSContext and stop/restart tweaks.
+    if (!fn || !fn[0]) return 0;
+    int pid = remote_call_current_pid();
+    uint64_t gen = remote_call_current_process_generation();
+    if (pid > 0 && gen) {
+        pthread_mutex_lock(&gJinsbSymCacheLock);
+        for (int i = 0; i < JINSB_SYM_CACHE_CAP; i++) {
+            JinsbSymCacheEntry *e = &gJinsbSymCache[i];
+            if (e->addr && e->pid == pid && e->gen == gen && strcmp(e->name, fn) == 0) {
+                uint64_t hit = e->addr;
+                pthread_mutex_unlock(&gJinsbSymCacheLock);
+                return hit;
+            }
+        }
+        pthread_mutex_unlock(&gJinsbSymCacheLock);
+    }
+    uint64_t name = r_alloc_str(fn);
+    if (!name) { ch_logf("[jinsb] dlsym name alloc failed for %s\n", fn); return 0; }
+    uint64_t fp = r_call_stable(R_TIMEOUT, "dlsym", (uint64_t)-2, name, 0,0,0,0,0,0);
+    r_free(name);
+    if (!fp) {
+        RemoteCall *p = ch_remote_get_session();
+        ch_logf("[jinsb] target dlsym failed for %s (pid=%d gen=%llu broken=%d quiesced=%d ok=%d err=%s)\n",
+                fn, pid, (unsigned long long)gen,
+                p ? (p.isBroken ? 1 : 0) : -1,
+                ch_remote_is_quiesced() ? 1 : 0,
+                r_last_call_ok() ? 1 : 0,
+                (p && p.lastError) ? p.lastError.UTF8String : "-");
+        return 0;
+    }
+    if (pid > 0 && gen && strlen(fn) < sizeof(gJinsbSymCache[0].name)) {
+        pthread_mutex_lock(&gJinsbSymCacheLock);
+        JinsbSymCacheEntry *e = &gJinsbSymCache[gJinsbSymCacheNext];
+        gJinsbSymCacheNext = (gJinsbSymCacheNext + 1) % JINSB_SYM_CACHE_CAP;
+        e->pid = pid;
+        e->gen = gen;
+        strncpy(e->name, fn, sizeof(e->name) - 1);
+        e->name[sizeof(e->name) - 1] = '\0';
+        e->addr = fp;
+        pthread_mutex_unlock(&gJinsbSymCacheLock);
+    }
+    return fp;
+}
+// Execute an arbitrary C function with up to 8 integer/pointer arguments on
+// SpringBoard's main thread via -[NSInvocation invokeUsingIMP:]. The cached
+// invocation uses signature "QQQQQQQQQ" exactly like jinsb resident.js.
+static uint64_t jr_c(const char *fn, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3,
+                     uint64_t a4, uint64_t a5, uint64_t a6, uint64_t a7) {
+    if (!fn) return 0;
+    uint64_t fp = jr_target_dlsym(fn);
+    if (!fp) return 0;
+    pthread_mutex_lock(&gJinsbMainLock);
+    uint64_t gen = remote_call_current_process_generation();
+    if (!gen || gJinsbCallGen != gen || !gJinsbCallInv || !gJinsbCallBuf) {
+        gJinsbCallGen = 0; gJinsbCallSig = 0; gJinsbCallInv = 0; gJinsbCallBuf = 0;
+        uint64_t types = r_alloc_str("QQQQQQQQQ");
+        uint64_t nsms = r_class("NSMethodSignature");
+        uint64_t nsinv = r_class("NSInvocation");
+        uint64_t sig = (types && nsms) ? r_msg_retained_return(nsms, r_sel("signatureWithObjCTypes:"), types, 0,0,0) : 0;
+        if (types) r_free(types);
+        uint64_t inv = (sig && nsinv) ? r_msg_retained_return(nsinv, r_sel("invocationWithMethodSignature:"), sig, 0,0,0) : 0;
+        uint64_t buf = inv ? r_call_stable(R_TIMEOUT, "calloc", 1, 80, 0,0,0,0,0,0) : 0;
+        if (!sig || !inv || !buf) {
+            if (inv) jr_release_main(inv);
+            if (sig) jr_release_main(sig);
+            if (buf) r_free(buf);
+            pthread_mutex_unlock(&gJinsbMainLock);
+            return 0;
+        }
+        gJinsbCallSig = sig;
+        gJinsbCallInv = inv;
+        gJinsbCallBuf = buf;
+        gJinsbCallGen = gen;
+    }
+    uint64_t args[8] = { a0, a1, a2, a3, a4, a5, a6, a7 };
+    uint8_t buf[80]; memset(buf, 0, sizeof(buf)); memcpy(buf, args, 64);
+    if (!ch_remote_write(gJinsbCallBuf, buf, sizeof(buf))) {
+        pthread_mutex_unlock(&gJinsbMainLock);
+        return 0;
+    }
+    uint64_t setArgSel = r_sel("setArgument:atIndex:");
+    for (int i = 0; i < 8; i++) {
+        r_msg(gJinsbCallInv, setArgSel, gJinsbCallBuf + (uint64_t)i * 8, (uint64_t)i, 0, 0);
+        if (!r_last_call_ok()) {
+            pthread_mutex_unlock(&gJinsbMainLock);
+            return 0;
+        }
+    }
+    r_msg2_main(gJinsbCallInv, "invokeUsingIMP:", fp, 0, 0, 0);
+    uint64_t result = 0;
+    if (r_last_main_ok()) {
+        uint64_t outBuf = gJinsbCallBuf + 64;
+        r_msg(gJinsbCallInv, r_sel("getReturnValue:"), outBuf, 0, 0, 0);
+        if (r_last_call_ok()) ch_remote_read(outBuf, &result, sizeof(result));
+        else ch_logf("[jinsb] jr_c %s getReturnValue failed\n", fn);
+    } else {
+        ch_logf("[jinsb] jr_c %s main invoke failed\n", fn);
+    }
+    pthread_mutex_unlock(&gJinsbMainLock);
+    return result;
+}
+static uint64_t jr_m(uint64_t obj, const char *sel, uint64_t a0, uint64_t a1, uint64_t a2, uint64_t a3) {
+    return r_msg2_main(obj, sel, a0, a1, a2, a3);
+}
+static uint64_t jr_alloc(uint64_t n) {
+    return jr_c("calloc", n ? n : 1, 1, 0,0,0,0,0,0);
+}
+static uint64_t jr_cstr_dup(const char *s) {
+    if (!s) return 0;
+    uint64_t p = r_alloc_str(s);
+    if (!p) return 0;
+    uint64_t d = jr_c("strdup", p, 0,0,0,0,0,0,0);
+    r_free(p);
+    return d ? d : 0;
+}
+static NSString *jr_js_eval(uint64_t ctx, NSString *code) {
+    if (!ctx || !code) return nil;
+    uint64_t cs = r_nsstr_retained(code.UTF8String);
+    if (!cs) return nil;
+    uint64_t v = r_msg2_main(ctx, "evaluateScript:", cs, 0, 0, 0);
+    jr_release_main(cs);
+    uint64_t exc = r_msg2_main(ctx, "exception", 0, 0, 0, 0);
+    uint64_t target = exc ? exc : v;
+    if (!target) return nil;
+    uint64_t s = r_msg2_main(target, "toString", 0, 0, 0, 0);
+    NSString *out = nil;
+    if (s) {
+        char *buf = calloc(1, 262144);
+        if (buf && r_read_nsstring(s, buf, 262144)) {
+            out = [NSString stringWithUTF8String:buf] ?: @"";
+        }
+        free(buf);
+    }
+    if (exc) r_msg2_main(ctx, "setException:", 0, 0, 0, 0);
+    return out;
+}
+static uint64_t jr_make_nsnumber_u64(uint64_t v) {
+    uint64_t cls = r_class("NSNumber");
+    return cls ? jr_m(cls, "numberWithUnsignedLongLong:", v, 0, 0, 0) : 0;
+}
+static void jr_set_global(uint64_t ctx, const char *name, uint64_t obj) {
+    if (!ctx || !name || !obj) return;
+    uint64_t key = r_nsstr_retained(name);
+    if (!key) return;
+    (void)r_msg2_main(ctx, "setObject:forKeyedSubscript:", obj, key, 0, 0);
+    jr_release_main(key);
+}
+typedef struct { const char *sel, *types, *extended; int instance; } jr_shown;
+static const char *jr_show_class(const char *cname, const char *pname, const jr_shown *m, int n) {
+    uint64_t c = r_class(cname);
+    uint64_t js_export = jr_c("objc_getProtocol", r_alloc_str("JSExport"), 0,0,0,0,0,0,0);
+    if (!c || !js_export) {
+        ch_logf("[jinsb] protocol setup missing: class=%s c=0x%llx jsExport=0x%llx\n",
+                cname, (unsigned long long)c, (unsigned long long)js_export);
+        return "a class or JSExport is missing";
+    }
+    if (jr_c("objc_getProtocol", r_alloc_str(pname), 0,0,0,0,0,0,0)) return NULL;
+    for (int i = 0; i < n; i++) {
+        uint64_t sel = r_sel(m[i].sel);
+        uint64_t mm = jr_c(m[i].instance ? "class_getInstanceMethod" : "class_getClassMethod", c, sel, 0,0,0,0,0,0);
+        if (!sel || !mm) return m[i].sel;
+    }
+    uint64_t p = jr_c("objc_allocateProtocol", r_alloc_str(pname), 0,0,0,0,0,0,0);
+    if (!p || n > 15) return "no protocol";
+    uint64_t list = jr_alloc((uint64_t)(n + 1) * 8);
+    if (!list) return "no memory";
+    uint64_t ptrs[16] = {0};
+    for (int i = 0; i < n; i++) {
+        uint64_t sel = r_sel(m[i].sel);
+        uint64_t types = jr_cstr_dup(m[i].types);
+        if (!types || !sel) return "no memory";
+        uint64_t ok = jr_c("protocol_addMethodDescription", p, sel, types, 1,
+                           m[i].instance ? 1 : 0, 0, 0, 0);
+        (void)ok;
+        ptrs[i] = jr_cstr_dup(m[i].extended ? m[i].extended : m[i].types);
+        if (!ptrs[i]) return "no memory";
+    }
+    if (!ch_remote_write(list, ptrs, (size_t)(n + 1) * 8)) return "no memory";
+    jr_c("protocol_addProtocol", p, js_export, 0,0,0,0,0,0);
+    jr_c("objc_registerProtocol", p, 0,0,0,0,0,0,0);
+    uint8_t tail[24] = {0};
+    if (!ch_remote_read(p + 64, tail, sizeof(tail))) return "no protocol tail";
+    uint32_t psz = 0, flags = 0; uint64_t ext = 0;
+    memcpy(&psz, tail, 4); memcpy(&flags, tail + 4, 4); memcpy(&ext, tail + 8, 8);
+    if (psz < 80 || psz > 0x200 || ext) return "a protocol looks different on this version of iOS";
+    if (!ch_remote_write(p + 72, &list, 8)) return "no protocol list";
+    uint64_t added = jr_c("class_addProtocol", c, p, 0,0,0,0,0,0);
+    return (added & 0xff) ? NULL : "the protocol does not go to the class";
+}
+static uint64_t jr_nsstring_class_method(const char *clsName, const char *sel, uint64_t arg) {
+    uint64_t cls = r_class(clsName);
+    return cls ? jr_m(cls, sel, arg, 0, 0, 0) : 0;
+}
+static NSString *jr_device_json(void) {
+    char model[64] = {0}; size_t sz = sizeof(model) - 1;
+    sysctlbyname("hw.machine", model, &sz, NULL, 0);
+    __block CGFloat w = 390, h = 844, scale = 3;
+    __block NSString *sys = nil;
+    void (^readUI)(void) = ^{
+        sys = UIDevice.currentDevice.systemVersion ?: @"27.0";
+        CGRect b = UIScreen.mainScreen.bounds;
+        w = b.size.width; h = b.size.height; scale = UIScreen.mainScreen.scale;
+    };
+    if ([NSThread isMainThread]) readUI(); else dispatch_sync(dispatch_get_main_queue(), readUI);
+    NSDictionary *d = @{ @"model": @(model), @"system": sys ?: @"27.0",
+                         @"width": @(w), @"height": @(h), @"scale": @(scale),
+                         @"duo": @(strcmp(model, "iPhone19,4") == 0) };
+    NSData *j = [NSJSONSerialization dataWithJSONObject:d options:0 error:nil];
+    return [[NSString alloc] initWithData:j encoding:NSUTF8StringEncoding] ?: @"{}";
+}
+static uint64_t jr_build_id(void) {
+    uint64_t h = 0xcbf29ce484222325ull;
+    for (const unsigned char *c = (const unsigned char *)kJinsbResidentJS; *c; c++) {
+        h = (h ^ *c) * 0x100000001b3ull;
+    }
+    return h;
+}
+static const char *jr_machine(const char *role, uint64_t router, uint64_t *outCtx) {
+    const uint64_t MEMORY = 0x100000u;
+    uint64_t vmCls = r_class("JSVirtualMachine"), ctxCls = r_class("JSContext");
+    if (!vmCls || !ctxCls) return "JavaScriptCore classes missing";
+    uint64_t vm = jr_m(jr_m(vmCls, "alloc", 0,0,0,0), "init", 0,0,0,0);
+    uint64_t ctx = vm ? jr_m(jr_m(ctxCls, "alloc", 0,0,0,0), "initWithVirtualMachine:", vm, 0,0,0) : 0;
+    if (!ctx) return "no JavaScript context";
+    // NSInvocation does not invoke a method when argument 0 / target is 0,
+    // so an mmap(addr=0, ...) call through invokeUsingIMP silently returns 0.
+    // calloc(1, MEMORY) has a non-zero first argument and yields the same
+    // zero-filled shared memory for the JS ArrayBuffer (kept alive forever).
+    uint64_t mem = jr_c("calloc", 1, MEMORY, 0, 0, 0, 0, 0, 0);
+    if (!mem) {
+        ch_logf("[jinsb] resident %s shared memory allocation failed\n", role);
+        return "no memory";
+    }
+    // resident.js reads three pointers from the shared memory:
+    //   u64[0] = dlsym, u64[1] = -[NSInvocation invokeUsingIMP:], u64[2] = router JSContext.
+    // Without these writes every JS call would jump through address 0 and
+    // crash SpringBoard.
+    uint64_t dlsymName = r_alloc_str("dlsym");
+    uint64_t targetDlsym = dlsymName ? jr_c("dlsym", (uint64_t)-2, dlsymName, 0,0,0,0,0,0) : 0;
+    if (dlsymName) r_free(dlsymName);
+    uint64_t first[3] = { targetDlsym, r_sel("invokeUsingIMP:"), router };
+    if (!first[0] || !first[1] || !ch_remote_write(mem, first, sizeof(first))) {
+        return "no shared bootstrap pointers";
+    }
+    uint64_t ref = jr_m(ctx, "JSGlobalContextRef", 0,0,0,0);
+    uint64_t buf = jr_c("JSObjectMakeArrayBufferWithBytesNoCopy", ref, mem, MEMORY, 0, 0, 0, 0, 0);
+    if (!buf) return "no ArrayBuffer";
+    jr_c("JSValueProtect", ref, buf, 0,0,0,0,0,0);
+    uint64_t jsValueCls = r_class("JSValue");
+    uint64_t val = jsValueCls ? jr_m(jsValueCls, "valueWithJSValueRef:inContext:", buf, ctx, 0, 0) : 0;
+    jr_set_global(ctx, "NSInvocation", r_class("NSInvocation"));
+    jr_set_global(ctx, "NSMethodSignature", r_class("NSMethodSignature"));
+    jr_set_global(ctx, "TMLBlock", r_class("TMLBlock"));
+    jr_set_global(ctx, "__memory", val);
+    jr_set_global(ctx, "__address", jr_make_nsnumber_u64(mem));
+    uint64_t roleStr = r_nsstr_retained(role);
+    jr_set_global(ctx, "__role", roleStr);
+    jr_release_main(roleStr);
+    NSString *devCode = [NSString stringWithFormat:@"globalThis.__device = %@; globalThis.__build = '%016llx'; 0",
+                         jr_device_json(), (unsigned long long)jr_build_id()];
+    jr_js_eval(ctx, devCode);
+    NSString *res = jr_js_eval(ctx, [NSString stringWithUTF8String:kJinsbResidentJS]);
+    if (![res isEqualToString:@"ready"]) {
+        ch_logf("[jinsb] resident %s init failed: %s\n", role, res.UTF8String ?: "nil");
+        return "resident.js did not start";
+    }
+    *outCtx = ctx;
+    return NULL;
+}
+static int jr_ready(BOOL make, uint64_t *outCtx) {
+    uint64_t nsInv = r_class("NSInvocation");
+    uint64_t key = r_sel("jinsbResidentEngine");
+    if (!nsInv || !key) return -1;
+    uint64_t ctx = jr_c("objc_getAssociatedObject", nsInv, key, 0,0,0,0,0,0);
+    if (ctx) { *outCtx = ctx; return 0; }
+    if (!make) return -1;
+    const char *bad = NULL;
+    const jr_shown invocation[] = {
+        { "getArgument:atIndex:", "v32@0:8Q16q24", NULL, 1 }, { "setArgument:atIndex:", "v32@0:8Q16q24", NULL, 1 },
+        { "getReturnValue:", "v24@0:8Q16", NULL, 1 }, { "setReturnValue:", "v24@0:8Q16", NULL, 1 },
+        { "setTarget:", "v24@0:8@16", NULL, 1 }, { "target", "@16@0:8", NULL, 1 },
+        { "invoke", "v16@0:8", NULL, 1 }, { "retainArguments", "v16@0:8", NULL, 1 },
+        { "invocationWithMethodSignature:", "@24@0:8@16", NULL, 0 }
+    };
+    const jr_shown signature[] = { { "signatureWithObjCTypes:", "@24@0:8Q16", NULL, 0 } };
+    const jr_shown block[] = { { "createBlockWithValueForJSFunction:argumentsEncoding:", "@32@0:8@16@24", "@32@0:8@\"JSValue\"16@\"NSString\"24", 0 } };
+    bad = jr_show_class("NSInvocation", "JinsbInvocation", invocation, 9);
+    if (!bad) bad = jr_show_class("NSMethodSignature", "JinsbSignature", signature, 1);
+    if (!bad) bad = jr_show_class("TMLBlock", "JinsbBlock", block, 1);
+    if (bad) { ch_logf("[jinsb] resident protocol setup failed: %s\n", bad); return -2; }
+    uint64_t routerCtx = 0, scriptsCtx = 0;
+    bad = jr_machine("router", 0, &routerCtx);
+    if (bad) { ch_logf("[jinsb] router machine failed: %s\n", bad ? bad : "unknown"); return -3; }
+    bad = jr_machine("scripts", routerCtx, &scriptsCtx);
+    if (bad) { ch_logf("[jinsb] scripts machine failed: %s\n", bad ? bad : "unknown"); return -4; }
+    jr_c("objc_setAssociatedObject", nsInv, key, scriptsCtx, 1, 0,0,0,0);
+    *outCtx = scriptsCtx;
+    return 0;
+}
+static int jr_prepare_locked(void) {
+    if (!ch_remote_get_session() || remote_call_current_pid() <= 0) return -1;
+    // Fast path: the resident JSContext survives on NSInvocation as an
+    // associated object. Do not dlopen TouchML / reinstall protocols on every
+    // later start; a resident that is already alive only needs its context.
+    uint64_t existingInv = r_class("NSInvocation");
+    uint64_t existingKey = r_sel("jinsbResidentEngine");
+    if (existingInv && existingKey) {
+        uint64_t existingCtx = jr_c("objc_getAssociatedObject", existingInv, existingKey, 0,0,0,0,0,0);
+        if (existingCtx) return 0;
+    }
+    uint32_t oldSettle = r_settle_us(0);
+    // Restore UIKit/Foundation methods that TouchML categories replace.
+    static const char *kept[4][2] = {
+        {"UITextField", "canPerformAction:withSender:"}, {"UIView", "setGestureRecognizers:"},
+        {"UIAccessibilityCustomAction", "init"}, {"NSURL", "queryParameters"}
+    };
+    uint64_t cls[4] = {0}, sel[4] = {0}, imp[4] = {0}, types[4] = {0};
+    for (int i = 0; i < 4; i++) {
+        cls[i] = r_class(kept[i][0]); sel[i] = r_sel(kept[i][1]);
+        uint64_t m = (cls[i] && sel[i]) ? jr_c("class_getInstanceMethod", cls[i], sel[i], 0,0,0,0,0,0) : 0;
+        imp[i] = m ? jr_c("method_getImplementation", m, 0,0,0,0,0,0,0) : 0;
+        types[i] = m ? jr_c("method_getTypeEncoding", m, 0,0,0,0,0,0,0) : 0;
+    }
+    uint64_t jscPath = r_alloc_str("/System/Library/Frameworks/JavaScriptCore.framework/JavaScriptCore");
+    // RTLD_NOW | RTLD_GLOBAL (0xa): target dlsym(RTLD_DEFAULT, ...) must see
+    // the JSC C API symbols when jr_c resolves JSObjectMakeArrayBuffer... .
+    uint64_t jsc = jr_c("dlopen", jscPath, 0xa, 0,0,0,0,0,0);
+    r_free(jscPath);
+    if (!jsc) { r_settle_us(oldSettle); ch_logf("[jinsb] no JavaScriptCore in SpringBoard\n"); return -1; }
+    uint64_t touchPath = r_alloc_str("/System/Library/PrivateFrameworks/TouchML.framework/TouchML");
+    uint64_t touch = jr_c("dlopen", touchPath, 0xa, 0,0,0,0,0,0);
+    r_free(touchPath);
+    if (!touch) { r_settle_us(oldSettle); ch_logf("[jinsb] no TouchML in SpringBoard\n"); return -1; }
+    for (int i = 0; i < 4; i++) {
+        if (imp[i] && jr_c("class_getMethodImplementation", cls[i], sel[i], 0,0,0,0,0,0) != imp[i]) {
+            jr_c("class_replaceMethod", cls[i], sel[i], imp[i], types[i], 0,0,0,0);
+        }
+    }
+    uint64_t ctx = 0;
+    int rc = jr_ready(YES, &ctx);
+    r_settle_us(oldSettle);
+    return rc;
+}
+int ch_jinsb_prepare(void) {
+    if (!ch_remote_get_session() || remote_call_current_pid() <= 0) return -1;
+    if (!ch_remote_begin_operation()) return -10;
+    uint64_t pool = jr_pool_push();
+    int rc = jr_prepare_locked();
+    jr_pool_pop(pool);
+    ch_remote_end_operation();
+    return rc;
+}
+static NSString *jr_call_locked(NSString *fn, NSArray *args) {
+    NSString *out = nil;
+    uint64_t ctx = 0;
+    if (jr_ready(YES, &ctx) != 0) return nil;
+    NSData *d = [NSJSONSerialization dataWithJSONObject:args options:0 error:nil];
+    if (d) {
+        NSString *argText = [[NSString alloc] initWithData:d encoding:NSUTF8StringEncoding];
+        if (argText) {
+            NSString *code = [NSString stringWithFormat:@"String(__jinsb.%@(...%@))", fn, argText];
+            out = jr_js_eval(ctx, code);
+        }
+    }
+    return out;
+}
+static NSString *jr_call(NSString *fn, NSArray *args) {
+    if (!ch_remote_begin_operation()) return nil;
+    uint64_t pool = jr_pool_push();
+    NSString *out = jr_call_locked(fn, args);
+    jr_pool_pop(pool);
+    ch_remote_end_operation();
+    return out;
+}
+int ch_jinsb_start(NSString *identifier, NSString *prefsJSON, NSString *script, NSString **outResult) {
+    if (!identifier.length || !script.length) return -1;
+    NSString *r = jr_call(@"start", @[identifier, prefsJSON ?: @"{}", script]);
+    if (outResult) *outResult = r;
+    return ([r isEqualToString:@"started"] || [r isEqualToString:@"here already"]) ? 0 : -2;
+}
+int ch_jinsb_stop(NSString *identifier) {
+    if (!identifier.length) return -1;
+    NSString *r = jr_call(@"stop", @[identifier]);
+    return r ? 0 : -1;
+}
+int ch_jinsb_setPrefs(NSString *identifier, NSString *prefsJSON) {
+    if (!identifier.length) return -1;
+    NSString *r = jr_call(@"setPrefs", @[identifier, prefsJSON ?: @"{}"]);
+    return r ? 0 : -1;
+}
+int ch_jinsb_setActive(NSString *identifier, BOOL active) {
+    if (!identifier.length) return -1;
+    NSString *r = jr_call(active ? @"switchOn" : @"switchOff", @[identifier]);
+    return r ? 0 : -1;
+}
+NSString *ch_jinsb_pollLog(void) {
+    // Poll runs on a 0.5s timer. It must be admitted as a whole operation so
+    // lifecycle suspend waits for an in-flight log RPC before destroying the
+    // synthetic RemoteCall worker; otherwise destroy races the poll and
+    // quarantines the session as an unresolved worker.
+    if (!ch_remote_begin_operation()) return nil;
+    uint64_t pool = jr_pool_push();
+    NSString *r = nil;
+    uint64_t ctx = 0;
+    if (jr_ready(NO, &ctx) == 0) r = jr_call_locked(@"log", @[]);
+    jr_pool_pop(pool);
+    ch_remote_end_operation();
+    return r.length ? r : nil;
+}
+NSString *ch_jinsb_evaluate(NSString *code) {
+    if (!code) return nil;
+    return jr_call(@"evaluate", @[code]);
+}
+int ch_jinsb_is_available(void) {
+    if (!ch_remote_begin_operation()) return 0;
+    uint64_t pool = jr_pool_push();
+    uint64_t ctx = 0;
+    int ok = jr_ready(NO, &ctx) == 0;
+    jr_pool_pop(pool);
+    ch_remote_end_operation();
+    return ok ? 1 : 0;
+}
+
+// ---------------------------------------------------------------------------
+// App-targeted jinsb engines. The same resident.js engine is started inside
+// the target app through a separate RemoteCall; the helpers below bind that
+// session to the calling thread for the duration of each call.
+// ---------------------------------------------------------------------------
+int ch_jinsb_prepare_on(RemoteCall *proc) {
+    if (!proc || proc.isBroken) return -1;
+    if (!ch_remote_push_thread_session(proc)) return -1;
+    int rc = ch_jinsb_prepare();
+    ch_remote_pop_thread_session();
+    return rc;
+}
+int ch_jinsb_start_on(RemoteCall *proc, NSString *identifier, NSString *prefsJSON,
+                      NSString *script, NSString **outResult) {
+    if (!proc || proc.isBroken) return -1;
+    if (!ch_remote_push_thread_session(proc)) return -1;
+    int rc = ch_jinsb_start(identifier, prefsJSON, script, outResult);
+    ch_remote_pop_thread_session();
+    return rc;
+}
+int ch_jinsb_stop_on(RemoteCall *proc, NSString *identifier) {
+    if (!proc || proc.isBroken || !identifier.length) return -1;
+    if (!ch_remote_push_thread_session(proc)) return -1;
+    int rc = ch_jinsb_stop(identifier);
+    ch_remote_pop_thread_session();
+    return rc;
+}
+int ch_jinsb_setPrefs_on(RemoteCall *proc, NSString *identifier, NSString *prefsJSON) {
+    if (!proc || proc.isBroken || !identifier.length) return -1;
+    if (!ch_remote_push_thread_session(proc)) return -1;
+    int rc = ch_jinsb_setPrefs(identifier, prefsJSON);
+    ch_remote_pop_thread_session();
+    return rc;
+}
+NSString *ch_jinsb_pollLog_on(RemoteCall *proc) {
+    if (!proc || proc.isBroken) return nil;
+    if (!ch_remote_push_thread_session(proc)) return nil;
+    NSString *r = ch_jinsb_pollLog();
+    ch_remote_pop_thread_session();
+    return r;
+}
+
+// Ask SpringBoard (LSApplicationProxy) for an installed app's executable.
+// The target process is looked up by that name through proc_find_by_name().
+bool ch_app_executable(const char *bundle, char *out, size_t outLen) {
+    if (!bundle || !bundle[0] || !out || outLen < 2) return false;
+    out[0] = '\0';
+    if (!ch_remote_get_session() || remote_call_current_pid() <= 0) return false;
+    if (!ch_remote_begin_operation()) return false;
+    bool found = false;
+    uint32_t oldSettle = r_settle_us(0);
+    uint64_t pool = jr_pool_push();
+    uint64_t bid = r_nsstr_retained(bundle);
+    uint64_t cls = bid ? r_class("LSApplicationProxy") : 0;
+    if (bid && cls) {
+        uint64_t proxy = r_msg2_main(cls, "applicationProxyForIdentifier:", bid, 0, 0, 0);
+        if (r_is_objc_ptr(proxy)) {
+            (void)r_msg2_main(proxy, "retain", 0, 0, 0, 0);
+            uint64_t exe = r_msg2_main(proxy, "bundleExecutable", 0, 0, 0, 0);
+            if (r_is_objc_ptr(exe)) found = r_read_nsstring(exe, out, outLen);
+            (void)r_msg2_main(proxy, "release", 0, 0, 0, 0);
+        }
+    }
+    if (bid) (void)r_msg2_main(bid, "release", 0, 0, 0, 0);
+    jr_pool_pop(pool);
+    r_settle_us(oldSettle);
+    ch_remote_end_operation();
+    if (!found) out[0] = '\0';
+    ch_logf("[appinject] lookup %s -> %s (found=%d)\n", bundle, found ? out : "?", found ? 1 : 0);
+    return found;
+}
+
+// Exact pid of an app, asked from SpringBoard. Duplicate executable names
+// (Telegram clones, etc.) make proc_find_by_name ambiguous; PID is not.
+pid_t ch_app_pid(const char *bundle) {
+    if (!bundle || !bundle[0]) return 0;
+    if (!ch_remote_get_session() || remote_call_current_pid() <= 0) return 0;
+    if (!ch_remote_begin_operation()) return 0;
+    pid_t result = 0;
+    uint32_t oldSettle = r_settle_us(0);
+    uint64_t pool = jr_pool_push();
+    uint64_t bid = r_nsstr_retained(bundle);
+    uint64_t ctrlCls = bid ? r_class("SBApplicationController") : 0;
+    uint64_t ctrl = ctrlCls ? r_msg2_main(ctrlCls, "sharedInstance", 0, 0, 0, 0) : 0;
+    uint64_t app = (r_is_objc_ptr(ctrl) && bid)
+        ? r_msg2_main(ctrl, "applicationWithBundleIdentifier:", bid, 0, 0, 0) : 0;
+    if (r_is_objc_ptr(app)) {
+        (void)r_msg2_main(app, "retain", 0, 0, 0, 0);
+        uint64_t st = r_msg2_main(app, "processState", 0, 0, 0, 0);
+        if (r_is_objc_ptr(st)) {
+            (void)r_msg2_main(st, "retain", 0, 0, 0, 0);
+            uint64_t p = r_msg2_main(st, "pid", 0, 0, 0, 0);
+            if (r_last_main_ok() && p > 0 && p < 1000000) result = (pid_t)p;
+            (void)r_msg2_main(st, "release", 0, 0, 0, 0);
+        }
+        (void)r_msg2_main(app, "release", 0, 0, 0, 0);
+    }
+    if (bid) (void)r_msg2_main(bid, "release", 0, 0, 0, 0);
+    jr_pool_pop(pool);
+    r_settle_us(oldSettle);
+    ch_remote_end_operation();
+    return result;
+}
+
+// Launch an app from SpringBoard. foreground=true passes suspended=NO (the app
+// comes to the front and backgrounds lara; callers hold the background hold).
+bool ch_app_launch(const char *bundle, bool foreground) {
+    if (!bundle || !bundle[0]) return false;
+    if (!ch_remote_get_session() || remote_call_current_pid() <= 0) return false;
+    if (!ch_remote_begin_operation()) return false;
+    bool ok = false;
+    uint32_t oldSettle = r_settle_us(0);
+    uint64_t pool = jr_pool_push();
+    uint64_t bid = r_nsstr_retained(bundle);
+    if (bid) {
+        uint64_t appCls = r_class("UIApplication");
+        uint64_t app = appCls ? r_msg2_main(appCls, "sharedApplication", 0, 0, 0, 0) : 0;
+        if (r_is_objc_ptr(app)) {
+            uint64_t r = r_msg2_main(app, "launchApplicationWithIdentifier:suspended:",
+                                     bid, foreground ? 0 : 1, 0, 0);
+            ok = r_last_main_ok();
+            ch_logf("[appinject] launch %s via UIApplication: completed=%d ret=0x%llx\n",
+                    bundle, ok ? 1 : 0, (unsigned long long)r);
+        }
+        if (!ok) {
+            uint64_t launchFn = jr_target_dlsym("SBSLaunchApplicationWithIdentifier");
+            uint64_t r2 = launchFn
+                ? ch_r_call_addr(R_TIMEOUT, launchFn, "SBSLaunchApplicationWithIdentifier",
+                                 bid, foreground ? 0 : 1, 0, 0, 0, 0, 0, 0)
+                : 0;
+            ok = launchFn && r_last_call_ok();
+            ch_logf("[appinject] launch %s via target SBSLaunchApplicationWithIdentifier: completed=%d ret=0x%llx\n",
+                    bundle, ok ? 1 : 0, (unsigned long long)r2);
+        }
+        (void)r_msg2_main(bid, "release", 0, 0, 0, 0);
+    }
+    jr_pool_pop(pool);
+    r_settle_us(oldSettle);
+    ch_remote_end_operation();
+    return ok;
 }
 

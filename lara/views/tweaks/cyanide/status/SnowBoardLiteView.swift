@@ -50,10 +50,19 @@ struct SnowBoardLiteView: View {
                     Label(L("Restore Stock Icons"), systemImage: "arrow.counterclockwise")
                 }
                 .disabled(running || !mgr.rcready)
+                if !mgr.rcready {
+                    Text(L("RemoteCall on SpringBoard is not ready."))
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                } else if !cy_sbl_has_selected() {
+                    Text(L("Select a theme first."))
+                        .font(.caption)
+                        .foregroundColor(.orange)
+                }
                 if !status.isEmpty {
                     Text(status).font(.caption).foregroundColor(.secondary)
                 }
-            }
+            }.laraCardRow()
 
             Section(header: HeaderLabel(text: L("Themes"), icon: "square.grid.2x2")) {
                 themeRow(id: "builtin-ios6", name: L("iOS 6 Theme"), builtIn: true, iconsPath: nil)
@@ -71,7 +80,7 @@ struct SnowBoardLiteView: View {
                             }
                         }
                 }
-            }
+            }.laraCardRow()
 
             Section(header: HeaderLabel(text: L("Import"), icon: "square.and.arrow.down")) {
                 Button {
@@ -84,13 +93,16 @@ struct SnowBoardLiteView: View {
                 } label: {
                     Label(L("Import .zip / .theme Archive"), systemImage: "doc.zipper")
                 }
-            }
+            }.laraCardRow()
 
             CyanideStatusLogBox()
         }
         .navigationTitle("SnowBoard Lite")
         .onAppear {
             cySyncVarRW(mgr)
+            if (UserDefaults.standard.string(forKey: "SnowBoardLiteSelectedThemeID") ?? "").isEmpty {
+                UserDefaults.standard.set(selectedID, forKey: "SnowBoardLiteSelectedThemeID")
+            }
             reloadManifest()
         }
         .fileImporter(isPresented: $showFolderImporter, allowedContentTypes: [.folder], allowsMultipleSelection: false) { result in

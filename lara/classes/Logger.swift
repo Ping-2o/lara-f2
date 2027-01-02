@@ -32,6 +32,7 @@ class Logger: ObservableObject {
     private var logfileurl: URL?
     private var logfilehandle: FileHandle?
     private let fileLock = NSLock()
+    private var crashsafe = false
     // Bound the in-memory display/log text. The full history stays in lara.log.
     private let memoryLineLimit = 4000
     private let mergedBlockLimit = 96_000
@@ -143,6 +144,12 @@ class Logger: ObservableObject {
         if memoryChars < 0 {
             memoryChars = logs.reduce(0) { $0 + $1.utf8.count }
         }
+    }
+
+    func setcrashsafe(_ on: Bool) {
+        fileLock.lock()
+        crashsafe = on
+        fileLock.unlock()
     }
 
     func log(_ message: String) {
@@ -329,10 +336,22 @@ class Logger: ObservableObject {
         }
     }
 
+    private let mustkeepPrefixes = [
+        "[terminus]", "[libkrw]", "(offs)", "(ds)", "[run]", "[remote]", "[aneclean]",
+        "[lifecycle]", "[unblacklist]", "[mte_fix]", "(sbx)", "(rc)",
+    ]
+
     private func shouldignore(_ message: String) -> Bool {
         let trimmed = message.trimmingCharacters(in: .whitespacesAndNewlines)
         if trimmed.isEmpty {
             return true
+        }
+        // Never filter our own diagnostic lines. Error messages can contain
+        // UIKit/ANE noise fragments such as "com.apple" or "Error Domain="
+        // and were being silently dropped from lara.log exactly when the
+        // failure detail was needed.
+        if mustkeepPrefixes.contains(where: { trimmed.hasPrefix($0) }) {
+            return false
         }
         if isgarbageline(trimmed) {
             return true

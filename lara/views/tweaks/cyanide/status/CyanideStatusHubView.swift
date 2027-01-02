@@ -20,16 +20,14 @@ struct CyanideStatusHubView: View {
                         .disabled(!mgr.rcready)
                     NavigationLink("NiceBar Lite", destination: NiceBarLiteView(mgr: mgr))
                         .disabled(!mgr.rcready)
-                }
+                }.laraCardRow()
 
                 Section(header: HeaderLabel(text: "Theming", icon: "paintbrush")) {
                     NavigationLink("SnowBoard Lite", destination: SnowBoardLiteView(mgr: mgr))
                         .disabled(!mgr.rcready)
                     NavigationLink("LiveWP", destination: LiveWPView(mgr: mgr))
                         .disabled(!mgr.rcready)
-                    NavigationLink("Passcode Style (Extras)", destination: PasscodeStyleView(mgr: mgr))
-                        .disabled(!mgr.sbxready)
-                }
+                }.laraCardRow()
 
                 Section(header: HeaderLabel(text: "System", icon: "gear")) {
                     NavigationLink("Powercuff", destination: PowercuffView(mgr: mgr))
@@ -42,13 +40,9 @@ struct CyanideStatusHubView: View {
                         .disabled(!mgr.sbxready)
                     NavigationLink("Call Recording Sound", destination: CallRecordingSoundView(mgr: mgr))
                         .disabled(!mgr.sbxready)
-                    NavigationLink("OTA Updates (Extras)", destination: OTAExtrasView(mgr: mgr))
-                        .disabled(!mgr.sbxready && !mgr.vfsready)
                     NavigationLink("Supervision", destination: SupervisionView(mgr: mgr))
                         .disabled(!mgr.sbxready)
-                    NavigationLink("MobileGestalt Extras", destination: MobileGestaltExtrasView(mgr: mgr))
-                        .disabled(!mgr.sbxready)
-                }
+                }.laraCardRow()
 
                 Section(header: HeaderLabel(text: "Experimental / Beta", icon: "flask")) {
                     NavigationLink("Dynamic Stage Lite", destination: DynamicStageLiteView(mgr: mgr))
@@ -57,11 +51,9 @@ struct CyanideStatusHubView: View {
                         .disabled(!mgr.rcready)
                     NavigationLink("Stage Strip", destination: StageStripView(mgr: mgr))
                         .disabled(!mgr.rcready)
-                    NavigationLink("Font Patcher", destination: FontPatcherView(mgr: mgr))
-                        .disabled(!mgr.sbxready && !mgr.vfsready)
                     NavigationLink("Tendies Wallpapers", destination: TendiesView(mgr: mgr))
                         .disabled(!mgr.sbxready)
-                }
+                }.laraCardRow()
 
                 Section(header: HeaderLabel(text: "SpringBoard Extras", icon: "wrench.and.screwdriver")) {
                     NavigationLink("Locked App Previews", destination: LockedPreviewsView(mgr: mgr))
@@ -70,11 +62,11 @@ struct CyanideStatusHubView: View {
                         .disabled(!mgr.rcready)
                     NavigationLink("Kill All Apps", destination: KillAllAppsView(mgr: mgr))
                         .disabled(!mgr.rcready)
-                }
+                }.laraCardRow()
 
                 Section(footer: Text(L("All privileged actions use lara's existing RemoteCall, VFS and SBX primitives. Ported from Cyanide (AGPL-3.0); see PORT_NOTES.md for attribution and integration notes."))) {
                     EmptyView()
-                }
+                }.laraCardRow()
             }
             .navigationTitle("Cyanide Status")
             .onAppear { cySyncVarRW(mgr) }

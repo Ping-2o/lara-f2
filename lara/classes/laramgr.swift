@@ -32,11 +32,24 @@ private func clearImmutableForOverwriteIfNeeded(path: String) -> String? {
 
     if majorVersion >= 17 {
         let fm = FileManager.default
-        if fm.isWritableFile(atPath: path) { return nil }
+        // access(W_OK) can report writable while open(O_WRONLY) still returns
+        // EPERM on an immutable/append-only vnode (MobileGestalt on 27.x).
+        // Check st_flags as well as isWritableFile and clear immutable flags
+        // before giving up on elevation.
+        var st = stat()
+        let flagMask = UInt32(UF_IMMUTABLE | SF_IMMUTABLE | UF_APPEND | SF_APPEND | UF_DATAVAULT)
+        let hasFlags = stat(path, &st) == 0 && (st.st_flags & flagMask) != 0
+        print("(sbxwrite) precheck \(path) stat=\(stat(path, &st)) uid=\(st.st_uid) gid=\(st.st_gid) mode=0\(String(st.st_mode, radix: 8)) flags=0x\(String(st.st_flags, radix: 16)) hasFlags=\(hasFlags) isWritable=\(fm.isWritableFile(atPath: path))")
+        fflush(stdout)
+        if fm.isWritableFile(atPath: path) && !hasFlags { return nil }
+        let clearRC = hasFlags ? path.withCString { apfs_clear_immutable($0) } : 0
+        print("(sbxwrite) clearImmutable rc=\(clearRC) after flags=0x\(String((stat(path, &st) == 0 ? st.st_flags : 0), radix: 16))")
+        fflush(stdout)
+        if fm.isWritableFile(atPath: path) && clearRC == 0 { return nil }
         let r1 = path.withCString { apfs_own($0, 501, 501) }
         let r2 = path.withCString { apfs_mod($0, UInt16(S_IFREG | 0o644)) }
         if r1 != 0 || r2 != 0 {
-            return "apfs_own/apfs_mod failed: own=\(r1) mod=\(r2)"
+            return "apfs_own/apfs_mod failed: own=\(r1) mod=\(r2) flags=\(clearRC)"
         }
         return nil
     }
@@ -140,6 +153,32 @@ final class laramgr: ObservableObject {
     }
     var lifecycleTeardownInFlight = false
     var sceneIsActive = false
+    // Axon Lite / Pullover Lite background hold: while active, keep the
+    // SpringBoard RemoteCall and Terminus carrier alive in the background
+    // (with silent audio keep-alive). Off by default; release restores normal
+    // background teardown if lara is still backgrounded.
+    var axonLiteBackgroundHold = false
+    private var axonLiteHoldSkipped = false
+    var stageStripBackgroundHold = false
+    private var stageStripHoldSkipped = false
+    // JIT Enabler holds the RemoteCall/carrier alive while it launches the
+    // target app (which backgrounds lara) and attaches ptrace through
+    // SpringBoard. Without this, scene-inactive teardown destroyed the
+    // RemoteCall session underneath enable_jit() and suspended the carrier.
+    var jitBackgroundHold = false
+    private var jitHoldSkipped = false
+    // RepoTweaks / QuickLoader JS tweaks run in lara and talk to SpringBoard
+    // through RemoteCall. Keep RemoteCall + carrier alive while any JS tweak
+    // is active so leaving lara does not tear the bridge down underneath a
+    // running script/timer/hook. Ref-counted across all active engines.
+    var jsTweakBackgroundHold = false
+    private var jsHoldSkipped = false
+    private var jsHoldCount = 0
+    private var jsHoldStartedKA = false
+
+    var backgroundHoldActive: Bool {
+        axonLiteBackgroundHold || stageStripBackgroundHold || jitBackgroundHold || jsTweakBackgroundHold
+    }
     var wasDsReadyBeforeLifecycle = false
     var wasRcReadyBeforeLifecycle = false
     private var vfsOpSeq = 0
@@ -150,9 +189,16 @@ final class laramgr: ObservableObject {
     var pendingTeardownWaitSeconds: Double = 3.0
     var respringInProgress: Bool = false
     @Published private(set) var backgroundSuspendInFlight = false
+    @Published private(set) var carrierResumeInFlight = false
     private let sceneResume = SceneResume()
     private var dsRunSignal: DispatchSemaphore?
-    var sceneTransitioning: Bool { backgroundSuspendInFlight || sceneResume.running }
+    var sceneTransitioning: Bool { backgroundSuspendInFlight || sceneResume.running || carrierResumeInFlight }
+
+    /// Serializes ANE cache scan/clean with lifecycle suspend/resume/teardown on
+    /// the same queue that owns ds_suspend_carrier/ds_resume_carrier/ds_fini.
+    func runANEExclusive(_ block: @escaping () -> Void) {
+        cleanupQueue.async(execute: block)
+    }
     
     static let shared = laramgr()
     static let fontpath = "/System/Library/Fonts/Core/SFUI.ttf"
@@ -185,12 +231,17 @@ final class laramgr: ObservableObject {
         guard profileOK else {
             let machine = String(cString: lara_profile_current_machine())
             let build = String(cString: lara_profile_current_build())
+            // Carry the verifier's reason through to the UI/log: "no profile"
+            // alone cannot distinguish a missing cache, a rejected signature,
+            // an incomplete profile, and a machine/build mismatch.
+            let reason = String(cString: lara_profile_last_error())
+            let detail = reason.isEmpty ? "no signed profile available" : reason
             dsattempted = true
             dsfailed = true
-            dsstatus = LF("Unsupported device or iOS build (%@ / %@): no signed profile available.", machine, build)
-            print("[run] blocked: no signed profile for \(machine)/\(build)")
+            dsstatus = LF("Unsupported device or iOS build (%@ / %@): %@.", machine, build, detail)
+            print("[run] blocked: no signed profile for \(machine)/\(build) reason=\(detail)")
             fflush(stdout)
-            logmsg("(offs) no signed profile for \(machine)/\(build); exploit disabled gracefully. Supported: iOS 27.0–27.2.1.")
+            logmsg("(offs) no signed profile for \(machine)/\(build) reason=\(detail); exploit disabled gracefully. Supported: iOS 27.0–27.2.1.")
             completion?(false)
             return
         }
@@ -457,6 +508,7 @@ final class laramgr: ObservableObject {
         }
         lifecycleTeardownInFlight = true
         sceneResume.invalidate()
+        carrierResumeInFlight = false
         bumpLifecycleGeneration()
         ch_remote_begin_drain()
         let hadDs = dsready || ds_is_ready()
@@ -487,6 +539,8 @@ final class laramgr: ObservableObject {
         print("[lifecycle] perform teardown begin reason=\(reason) hadDs=\(hadDs) hadRc=\(hadRc) proc=\(proc != nil) yt=\(yt != nil)")
         fflush(stdout)
         let sem = DispatchSemaphore(value: 0)
+        ane_cache_request_cancel()
+        carrierResumeInFlight = false
         cleanupQueue.async {
             print("[lifecycle] cleanupQueue: destroy remote call begin")
             fflush(stdout)
@@ -537,6 +591,8 @@ final class laramgr: ObservableObject {
         sceneResume.invalidate()
         bumpLifecycleGeneration()
         ch_remote_begin_drain()
+        ane_cache_request_cancel()
+        carrierResumeInFlight = false
         ds_request_cancel()
         if dsrunning, let signal = dsRunSignal {
             // ds_run may still be touching ANE/KRW state; wait briefly for it
@@ -587,16 +643,33 @@ final class laramgr: ObservableObject {
             completion()
             return
         }
+        if backgroundHoldActive {
+            axonLiteHoldSkipped = axonLiteBackgroundHold
+            stageStripHoldSkipped = stageStripBackgroundHold
+            jitHoldSkipped = jitBackgroundHold
+            jsHoldSkipped = jsTweakBackgroundHold
+            print("[lifecycle] suspendForBackground skipped: background hold active (axon=\(axonLiteBackgroundHold) stage=\(stageStripBackgroundHold) jit=\(jitBackgroundHold) js=\(jsTweakBackgroundHold))")
+            fflush(stdout)
+            logmsg("lifecycle background: background hold keeps RemoteCall/carrier alive")
+            completion()
+            return
+        }
+        axonLiteHoldSkipped = false
+        stageStripHoldSkipped = false
+        jitHoldSkipped = false
+        jsHoldSkipped = false
         backgroundSuspendInFlight = true
+        carrierResumeInFlight = false
         sceneResume.invalidate(suspended: dsready)
         bumpLifecycleGeneration()
         ch_remote_begin_drain()
         let hadRc = wasRcReadyBeforeLifecycle || rcready || rcrunning || sbProc != nil || ytProc != nil
-        if ds_hw_mte_enabled() != 0 && !rcready && sbProc == nil && ytProc == nil {
-            wasRcReadyBeforeLifecycle = false
-        } else {
-            wasRcReadyBeforeLifecycle = hadRc
-        }
+        // MTE auto-resume is enabled again (0414d0e). Keep a pending RC rebuild
+        // flag across rapid active -> inactive -> active transitions while the
+        // carrier resume from the previous activation is still in flight, or
+        // foreground ends up skipping RemoteCall reinit (build 190 log:
+        // resumeAfterBackground hadRc=0 after the second suspend cleared it).
+        wasRcReadyBeforeLifecycle = hadRc
         let proc = sbProc
         let yt = ytProc
         sbProc = nil
@@ -607,6 +680,7 @@ final class laramgr: ObservableObject {
         print("[lifecycle] suspendForBackground begin hadRc=\(hadRc) proc=\(proc != nil) yt=\(yt != nil)")
         fflush(stdout)
         logmsg("lifecycle background: suspending RemoteCall/carrier (hadRc=\(hadRc)); exploit context preserved")
+        ane_cache_request_cancel()
         cleanupQueue.async { [weak self] in
             // Wait for any in-flight whole SpringBoard operation before
             // touching overlays, clearing session or destroying RemoteCall.
@@ -641,28 +715,111 @@ final class laramgr: ObservableObject {
         }
     }
 
-    private func resumeAfterBackground() {
+    // Called when Pullover Lite / Dynamic Stage Lite or Axon Lite stops. If a
+    // background hold skipped normal teardown, run it now when still in the
+    // background and no other hold remains active.
+    func releaseAxonLiteBackgroundHold() {
+        axonLiteBackgroundHold = false
+        finishBackgroundHoldIfNeeded()
+    }
+
+    func releaseStageStripBackgroundHold() {
+        stageStripBackgroundHold = false
+        finishBackgroundHoldIfNeeded()
+    }
+
+    func beginJitBackgroundHold() {
+        jitBackgroundHold = true
+    }
+
+    func releaseJitBackgroundHold(completion: (() -> Void)? = nil) {
+        jitBackgroundHold = false
+        finishBackgroundHoldIfNeeded(completion: completion)
+    }
+
+    // Local (lara-side) JS fallback must not keep RemoteCall/carrier alive in
+    // the background. With Terminus' socket carrier active across suspension,
+    // an app-switcher/SIGKILL teardown walks the fake mbuf and panics in
+    // sbflush (#94; build 191 log had PixelPet local fallback enable keepalive
+    // + hold, then backgrounded -> kernel panic). Resident JS tweaks live in
+    // SpringBoard and persist without this hold, so the fallback now suspends
+    // normally; backgrounding restores the socket queue and closes the carrier.
+    func retainJSTweakBackgroundHold() {
+        jsHoldCount += 1
+    }
+
+    func releaseJSTweakBackgroundHold() {
+        if jsHoldCount > 0 { jsHoldCount -= 1 }
+    }
+
+    private func finishBackgroundHoldIfNeeded(completion: (() -> Void)? = nil) {
+        guard !axonLiteBackgroundHold, !stageStripBackgroundHold, !jitBackgroundHold, !jsTweakBackgroundHold else {
+            completion?()
+            return
+        }
+        guard axonLiteHoldSkipped || stageStripHoldSkipped || jitHoldSkipped || jsHoldSkipped else {
+            completion?()
+            return
+        }
+        guard appInBackground, !sceneIsActive,
+              !backgroundSuspendInFlight, !lifecycleTeardownInFlight else {
+            completion?()
+            return
+        }
+        axonLiteHoldSkipped = false
+        stageStripHoldSkipped = false
+        jitHoldSkipped = false
+        jsHoldSkipped = false
+        appInBackground = false
+        suspendForBackground { completion?() }
+    }
+
+    private func resumeAfterBackground(attempt: Int = 0) {
         guard sceneIsActive, dsready, !backgroundSuspendInFlight, !lifecycleTeardownInFlight else { return }
         let generation = lifecycleGeneration
         let resumeStart = CFAbsoluteTimeGetCurrent()
         let started = sceneResume.start(on: cleanupQueue, operation: { ds_resume_carrier() }) { [weak self] result in
-            guard let self, self.lifecycleGeneration == generation, self.sceneIsActive,
+            guard let self else { return }
+            self.carrierResumeInFlight = false
+            guard self.lifecycleGeneration == generation, self.sceneIsActive,
                   self.dsready, !self.lifecycleTeardownInFlight, !self.backgroundSuspendInFlight else { return }
             self.objectWillChange.send()
             let resumeMs = (CFAbsoluteTimeGetCurrent() - resumeStart) * 1000.0
-            print(String(format: "[lifecycle] resumeAfterBackground carrier=%d hadRc=%d resume_ms=%.1f", result, self.wasRcReadyBeforeLifecycle ? 1 : 0, resumeMs))
+            print(String(format: "[lifecycle] resumeAfterBackground carrier=%d hadRc=%d resume_ms=%.1f attempt=%d", result, self.wasRcReadyBeforeLifecycle ? 1 : 0, resumeMs, attempt + 1))
             fflush(stdout)
             guard result == 0 else {
+                // Nothing to rebuild when no RemoteCall session was active:
+                // retrying only churns ANE model loads and can trigger the
+                // aned tag-check panic. Mirrors the Larp tuning (v9-v12).
+                guard self.wasRcReadyBeforeLifecycle else {
+                    self.logmsg("lifecycle foreground: carrier resume returned \(result) (no RC session; not retrying)")
+                    return
+                }
+                // On MTE hardware the socket carrier may legitimately be unable
+                // to resume; retrying forever only floods the log/ANE and can
+                // trip the watchdog (#213). Stop immediately on MTE and bound
+                // retries on classic targets as well.
+                if ds_hw_mte_enabled() != 0 {
+                    self.rcLastError = "Background resume failed (\(result)); MTE hardware — not retrying."
+                    self.logmsg("lifecycle foreground: MTE resume failed (\(result)); not retrying")
+                    return
+                }
+                guard attempt < 2 else {
+                    self.rcLastError = "Background resume failed (\(result)) after \(attempt + 1) attempts."
+                    self.logmsg("lifecycle foreground: resume failed (\(result)) after \(attempt + 1) attempts; giving up")
+                    return
+                }
                 // Keep wasRcReadyBeforeLifecycle so the next foreground event /
                 // retry still rebuilds RemoteCall instead of dropping it until
                 // respring/reboot.
-                self.rcLastError = "Background resume failed (\(result)); retrying."
-                self.logmsg("lifecycle foreground: resume failed (\(result)); scheduling retry")
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) { [weak self] in
+                let retryAttempt = attempt + 1
+                self.rcLastError = "Background resume failed (\(result)); retrying (\(retryAttempt)/2)."
+                self.logmsg("lifecycle foreground: resume failed (\(result)); scheduling retry \(retryAttempt)/2")
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.5 * Double(retryAttempt)) { [weak self] in
                     guard let self, self.sceneIsActive, self.dsready,
                           !self.backgroundSuspendInFlight, !self.lifecycleTeardownInFlight else { return }
                     self.sceneResume.grantResume()
-                    self.resumeAfterBackground()
+                    self.resumeAfterBackground(attempt: retryAttempt)
                 }
                 return
             }
@@ -676,6 +833,7 @@ final class laramgr: ObservableObject {
         }
         if started {
             wasDsReadyBeforeLifecycle = false
+            carrierResumeInFlight = true
             objectWillChange.send()
             logmsg("lifecycle foreground: resuming on cleanup queue")
         }
@@ -736,6 +894,10 @@ final class laramgr: ObservableObject {
         fflush(stdout)
         sceneIsActive = true
         appInBackground = false
+        axonLiteHoldSkipped = false
+        stageStripHoldSkipped = false
+        jitHoldSkipped = false
+        jsHoldSkipped = false
         if showrespring {
             showrespring = false
             logmsg("(respring) overlay cleared on foreground")
@@ -918,12 +1080,18 @@ final class laramgr: ObservableObject {
     func vfsread(path: String, maxSize: Int = 512 * 1024) -> Data? {
         guard vfsready else { return nil }
         let fsz = vfs_filesize(path)
-        if fsz <= 0 { return nil }
-        let toRead = min(Int(fsz), maxSize)
-        var buf = [UInt8](repeating: 0, count: toRead)
-        let n = vfs_read(path, &buf, toRead, 0)
-        if n <= 0 { return nil }
-        return Data(buf.prefix(Int(n)))
+        if fsz > 0 {
+            let toRead = min(Int(fsz), maxSize)
+            var buf = [UInt8](repeating: 0, count: toRead)
+            let n = vfs_read(path, &buf, toRead, 0)
+            if n > 0 { return Data(buf.prefix(Int(n))) }
+        }
+        // Fallback for cases where the VFS size/read helpers fail (e.g. sealed
+        // system-volume files on iOS 27 after sandbox escape): read directly.
+        if let data = try? Data(contentsOf: URL(fileURLWithPath: path)), !data.isEmpty {
+            return data.count > maxSize ? data.prefix(maxSize) : data
+        }
+        return nil
     }
     
     func vfswrite(path: String, data: Data) -> Bool {
@@ -976,11 +1144,43 @@ final class laramgr: ObservableObject {
     
     private func sbxoverwrite(path: String, data: Data) -> (ok: Bool, message: String) {
         let immutableMessage = clearImmutableForOverwriteIfNeeded(path: path)
-        let fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+        var fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
         if fd == -1 {
-            let prefix = immutableMessage.map { "\($0), " } ?? ""
-            return (false, "\(prefix)sbx open failed: errno=\(errno) \(String(cString: strerror(errno)))")
+            let firstErr = errno
+            print("(sbxwrite) open1 failed \(path) errno=\(firstErr) \(String(cString: strerror(firstErr))) data=\(data.count) immutable=\(immutableMessage ?? "nil")")
+            fflush(stdout)
+            // Retry once with a forced kernel-side elevation + immutable flag
+            // clear. On iOS 17+ MobileGestalt can report writable via access()
+            // but open() returns EPERM until APFS flags/ownership are cleared.
+            let clearRC = path.withCString { apfs_clear_immutable($0) }
+            let r1 = path.withCString { apfs_own($0, 501, 501) }
+            let r2 = path.withCString { apfs_mod($0, UInt16(S_IFREG | 0o644)) }
+            if clearRC == 0 || r1 == 0 || r2 == 0 {
+                fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+            }
+            if fd == -1 {
+                let secondErr = errno
+                // Last resort for storage-class protected SystemGroup files
+                // (MobileGestaltCache etc): temporarily install our spare
+                // extension in the target's storage-class bucket and retry.
+                let guardRC = path.withCString { lara_storage_guard_begin($0) }
+                print("(sbxwrite) open2 failed errno=\(secondErr) \(String(cString: strerror(secondErr))) guard=\(guardRC) clear=\(clearRC) own=\(r1) mod=\(r2)")
+                fflush(stdout)
+                if guardRC == 0 {
+                    fd = open(path, O_WRONLY | O_CREAT | O_TRUNC, 0o644)
+                    let guardedErr = errno
+                    lara_storage_guard_end()
+                    print("(sbxwrite) guarded open fd=\(fd) errno=\(guardedErr) \(String(cString: strerror(guardedErr)))")
+                    fflush(stdout)
+                }
+            }
+            if fd == -1 {
+                let prefix = immutableMessage.map { "\($0), " } ?? ""
+                return (false, "\(prefix)sbx open failed: errno=\(firstErr) \(String(cString: strerror(firstErr))) (retry clear=\(clearRC) own=\(r1) mod=\(r2))")
+            }
         }
+        print("(sbxwrite) opened \(path) bytes=\(data.count)")
+        fflush(stdout)
         defer { close(fd) }
         
         var total = 0
@@ -1298,7 +1498,7 @@ final class laramgr: ObservableObject {
     #if !DISABLE_REMOTECALL
     func rcinit(process: String, migbypass: Bool = false, completion: ((Bool) -> Void)? = nil) {
         guard dsready, !rcready, !lifecycleTeardownInFlight, !rcrunning,
-              !sceneTransitioning, !appInBackground else {
+              !sceneTransitioning, (!appInBackground || jitBackgroundHold) else {
             completion?(false)
             return
         }
@@ -1312,13 +1512,13 @@ final class laramgr: ObservableObject {
         logmsg("initializing remote call on \(process)...")
         // Watchdog: UI must never stay "Running..." forever if a target/MTE
         // wait stalls in RemoteCall init.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 20.0) { [weak self] in
+        DispatchQueue.main.asyncAfter(deadline: .now() + 31.0) { [weak self] in
             guard let self else { return }
             guard self.rcrunning && self.rcInitSeq == initSeq && !self.rcready else { return }
             self.rcInitSeq += 1
             self.rcrunning = false
-            self.rcLastError = "RemoteCall init timed out after 20s"
-            self.logmsg("remote call init timed out after 20s on \(process) (generation \(generation))")
+            self.rcLastError = "RemoteCall init timed out after 31s"
+            self.logmsg("remote call init timed out after 31s on \(process) (generation \(generation))")
             completion?(false)
         }
         
@@ -1456,7 +1656,23 @@ final class laramgr: ObservableObject {
     // storage.AppBundles entitlement (containermanagerd and friends).
     func sbxRemovexattrViaHost(_ paths: [String], key: String,
                                completion: @escaping ([String: Int]?) -> Void) {
-        guard dsready, !rcrunning, !lifecycleTeardownInFlight else {
+        guard dsready else {
+            logmsg("(sbx) host removexattr skipped: exploit/sandbox not ready")
+            completion(nil)
+            return
+        }
+        guard krw_is_operational() != 0 else {
+            logmsg("(sbx) host removexattr skipped: KRW suspended/uninitialized (rerun exploit while active and retry)")
+            completion(nil)
+            return
+        }
+        guard !rcrunning else {
+            logmsg("(sbx) host removexattr skipped: RemoteCall busy")
+            completion(nil)
+            return
+        }
+        guard !lifecycleTeardownInFlight else {
+            logmsg("(sbx) host removexattr skipped: lifecycle teardown in flight")
             completion(nil)
             return
         }
@@ -1466,6 +1682,9 @@ final class laramgr: ObservableObject {
         var results: [String: Int] = [:]
         var remaining = paths
 
+        if sbProc == nil || sbProc?.isBroken == true {
+            logmsg("(sbx) SpringBoard RemoteCall unavailable; using root daemons")
+        }
         if let proc = sbProc, !proc.isBroken {
             logmsg("(sbx) trying removexattr via SpringBoard RemoteCall...")
             for path in remaining {

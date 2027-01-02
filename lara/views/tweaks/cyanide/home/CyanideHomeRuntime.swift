@@ -19,7 +19,7 @@ private func chLogTrampoline(_ msg: UnsafePointer<CChar>?) {
 enum CyanideHomeRuntime {
     private static var didBootstrap = false
     /// Single serial executor for SpringBoard RemoteCall operations so direct
-    /// SnowBoard Lite actions, Tweak Loader runs and Home tweaks never race.
+    /// SnowBoard Lite actions, effect runs and Home tweaks never race.
     private static let springBoardQueue = DispatchQueue(label: "com.roooot.lara.springboard-ops", qos: .userInitiated)
 
     static func bootstrap() {

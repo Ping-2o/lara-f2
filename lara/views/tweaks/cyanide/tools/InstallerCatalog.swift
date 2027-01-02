@@ -79,18 +79,6 @@ enum InstallerCatalog {
             symbolName: "eye.slash.fill", kind: .directTool, directDestination: .hiddenSettings))
 
         out.append(InstallerPackage(
-            id: "lara.jitcand", name: "JIT Enabler (Enhanced)",
-            shortDescription: "List sideloaded apps whose profile allows get-task-allow",
-            version: "1.0", author: "Cyanide / lara port", category: "Tools",
-            symbolName: "bolt.horizontal.fill", kind: .directTool, directDestination: .jitCandidates))
-
-        out.append(InstallerPackage(
-            id: "lara.keepalive", name: "Keep Alive (Enhanced)",
-            shortDescription: "Robust silent-audio background keepalive",
-            version: "1.0", author: "Cyanide port", category: "Tools",
-            symbolName: "waveform.badge.mic", kind: .directTool, directDestination: .keepAlive))
-
-        out.append(InstallerPackage(
             id: "lara.update", name: "Update Checker",
             shortDescription: "Check GitHub releases for a newer lara-f2 build",
             version: "1.0", author: "Cyanide port", category: "Tools",
@@ -154,6 +142,9 @@ enum InstallerCatalog {
                     }
                 } else {
                     disabled = "Refresh this source before installing."
+                }
+                if let unsupported = tweak.unsupportedMessage, !unsupported.isEmpty {
+                    disabled = unsupported
                 }
                 out.append(InstallerPackage(
                     id: "repo." + key,

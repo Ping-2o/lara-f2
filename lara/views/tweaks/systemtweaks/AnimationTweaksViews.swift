@@ -18,7 +18,7 @@ struct AnimationTweaksView: View {
             groupOrder: AnimationTweaksCatalog.groups,
             navigationTitle: "Animation Tweaks",
             intro: "Tune UIKit animation speed and system motion. Speed changes use UIAnimationDragCoefficient with the UIKit/UIPreferences feature flag and require a reboot.",
-            respringOnApply: true,
+            respringOnApply: false,
             initiallyExpandedGroups: Set(AnimationTweaksCatalog.groups)
         )
     }

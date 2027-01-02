@@ -114,6 +114,8 @@ static void rc_force_manager_relayout(uint64_t mgr, uint64_t clsInv)
     }
 }
 
+static NSString * const kRCLayoutIconRadiusKey = @"ch_layout_icon_radius";
+
 static uint64_t rc_list_layout_provider(uint64_t ctrl, uint64_t mgr)
 {
     // Never -[SBIconController listLayoutProvider]: on iOS 26+ that is the
@@ -388,6 +390,16 @@ static RC_SBIconImageInfo rc_scaled_icon_info_for_location(uint64_t provider, ui
         .scale        = native.scale,
         .cornerRadius = native.cornerRadius * scale,
     };
+    id customRadiusObj = [[NSUserDefaults standardUserDefaults] objectForKey:kRCLayoutIconRadiusKey];
+    if ([customRadiusObj isKindOfClass:[NSNumber class]]) {
+        double customRadius = [(NSNumber *)customRadiusObj doubleValue];
+        if (customRadius >= 0.0) {
+            double scaledRadius = customRadius * info.width / 60.0;
+            double maxRadius = info.width * 0.5;
+            if (scaledRadius > maxRadius) scaledRadius = maxRadius;
+            info.cornerRadius = scaledRadius;
+        }
+    }
     bool updatePrev = haveApplied && !rc_info_equal(&applied, &info);
     rc_icon_info_save_v2(locKey, &native, verified, &info,
                          updatePrev ? &applied : (havePrev ? &prev : NULL),
@@ -513,14 +525,13 @@ static RCResizeResult rc_resize_icon_view(RCResizeCtx *ctx, uint64_t iconView)
     if (!ctx->invInfo) return RCResizeFailed;   // no invocation: nothing was sent
     r_msg(ctx->invInfo, ctx->selSetTgt, iconView, 0, 0, 0);
     if (!r_last_call_ok()) return RCResizeFailed;
-    r_msg(ctx->invInfo, ctx->selPerform, ctx->selInvoke, 0, 1, 0);
-    if (!r_last_call_ok()) return RCResizeFailed;
+    if (!ch_r_invoke_on_main_wait(ctx->invInfo)) return RCResizeFailed;
     if (ctx->invUpdate) {
         // The layout-refresh follow-up is best-effort: the resize itself is
         // already applied, so a lost reply here doesn't uncount the icon.
         r_msg(ctx->invUpdate, ctx->selSetTgt, iconView, 0, 0, 0);
         if (r_last_call_ok())
-            r_msg(ctx->invUpdate, ctx->selPerform, ctx->selInvoke, 0, 1, 0);
+            (void)ch_r_invoke_on_main_wait(ctx->invUpdate);
     }
     return RCResizeDone;
 }
@@ -1526,6 +1537,7 @@ bool ch_layout_apply_in_session(double exL, double exR, double exT, double exB,
 
 bool ch_layout_restore_in_session(void)
 {
+    [[NSUserDefaults standardUserDefaults] removeObjectForKey:kRCLayoutIconRadiusKey];
     // The pre-iOS-26 path restores the documented native insets (60/27/100/27
     // and 16/16) and uses the native icon-image records captured before the
     // first scale apply. The iOS-26 path receives zero extras and unit scales,

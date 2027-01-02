@@ -59,7 +59,7 @@ struct FeatureFlagsView: View {
                 Text("Flip SpringBoard feature-flag overrides and inspect other FeatureFlags domain files. Changes are cached at boot, so a reboot is required.")
                     .font(.caption)
                     .foregroundColor(.secondary)
-            }
+            }.laraCardRow()
 
             if !canWrite {
                 Section {
@@ -69,7 +69,7 @@ struct FeatureFlagsView: View {
                     )
                     .font(.footnote)
                     .foregroundColor(.orange)
-                }
+                }.laraCardRow()
             }
 
             Section {
@@ -100,7 +100,7 @@ struct FeatureFlagsView: View {
                 HeaderLabel(text: "Add / Flip Flag", icon: "flag.fill")
             } footer: {
                 Text("Writes /private/var/preferences/FeatureFlags/Domain/<domain>.plist with { Enabled = true/false }. Reboot to apply.")
-            }
+            }.laraCardRow()
 
             if loading {
                 Section {
@@ -109,14 +109,14 @@ struct FeatureFlagsView: View {
                         Text("Reading feature flags…")
                             .foregroundColor(.secondary)
                     }
-                }
+                }.laraCardRow()
             }
 
             if !trimmedQuery.isEmpty && filteredDomains.isEmpty && !loading {
                 Section {
                     Text("No matching flags.")
                         .foregroundColor(.secondary)
-                }
+                }.laraCardRow()
             }
 
             ForEach(filteredDomains, id: \.domain) { entry in
@@ -145,14 +145,14 @@ struct FeatureFlagsView: View {
                 } footer: {
                     Text("/private/var/preferences/FeatureFlags/Domain/\(entry.domain).plist")
                         .font(.caption2)
-                }
+                }.laraCardRow()
             }
 
             if domains.isEmpty && !loading && trimmedQuery.isEmpty && canWrite {
                 Section {
                     Text("No FeatureFlags domain files were found. Add a flag manually above.")
                         .foregroundColor(.secondary)
-                }
+                }.laraCardRow()
             }
 
             if store.hasAnyFeatureFlagBackup {
@@ -165,7 +165,7 @@ struct FeatureFlagsView: View {
                     .disabled(!canWrite || busyKey != nil)
                 } footer: {
                     Text("Restores the original values of every flag changed with this screen and removes the saved entries. Reboot after restoring.")
-                }
+                }.laraCardRow()
             }
         }
         .navigationTitle("Flag Flipper")

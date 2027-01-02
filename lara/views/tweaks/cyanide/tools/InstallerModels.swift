@@ -23,8 +23,6 @@ enum InstallerDirectDestination: String, Hashable {
     case systemInfo
     case plistEditor
     case hiddenSettings
-    case jitCandidates
-    case keepAlive
     case updateChecker
     case appPicker
     case favorites

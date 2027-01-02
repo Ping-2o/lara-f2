@@ -211,7 +211,7 @@ int remote_call_last_init_injected(void) { return 1; }
 uint64_t remote_call_last_init_trap_ms(void) { return 0; }
 int remote_call_current_pid(void)
 {
-    // The shared CHRemote session is the authoritative binding (Tweak Loader
+    // The shared CHRemote session is the authoritative binding (customization
     // and SnowBoard Lite bind it directly, not only via gCYProc).
     RemoteCall *p = ch_remote_get_session();
     if (!p) {

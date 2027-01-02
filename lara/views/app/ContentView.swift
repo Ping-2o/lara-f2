@@ -23,14 +23,16 @@ struct ContentView: View {
     var body: some View {
         NavigationStack {
             List {
+                DashboardHeader
                 AlertsSection
                 KRWSection
                 RCSection
+                SavedTweaksSection(mgr: mgr)
                 ActionsSection
                 DebugSection
                 InlineLogsView()
             }
-            .navigationTitle("lara")
+            .navigationTitle("BETTER LARA F2")
             .toolbar {
                 if selectedlogsdisplaymode == .toolbar {
                     Button(action: {
@@ -46,7 +48,8 @@ struct ContentView: View {
                 }
             }
             .sheet(isPresented: $showSettings) {
-                SettingsView()
+                NavigationStack { SettingsView() }
+                    .environmentObject(mgr)
             }
         }
         .onAppear {
@@ -70,12 +73,50 @@ struct ContentView: View {
         }
     }
     
+    private var DashboardHeader: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 12) {
+                HStack(spacing: 14) {
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .fill(LinearGradient(colors: [Color(red: 0.42, green: 0.25, blue: 0.95),
+                                                      Color(red: 0.12, green: 0.52, blue: 1.0)],
+                                             startPoint: .topLeading, endPoint: .bottomTrailing))
+                        .frame(width: 56, height: 56)
+                        .overlay(Image(systemName: "bolt.circle.fill")
+                            .font(.system(size: 27, weight: .semibold))
+                            .foregroundStyle(.white))
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("BETTER LARA F2")
+                            .font(.system(.title3, weight: .bold))
+                        Text(L("iOS 27 customization toolkit"))
+                            .font(.caption).foregroundColor(.secondary)
+                    }
+                    Spacer()
+                    Text(mgr.dsready ? L("Ready") : (mgr.dsrunning ? L("Running") : L("Setup")))
+                        .font(.caption2.weight(.bold))
+                        .foregroundColor(mgr.dsready ? .green : (mgr.dsrunning ? .blue : .orange))
+                        .padding(.horizontal, 9)
+                        .padding(.vertical, 4)
+                        .background((mgr.dsready ? Color.green : (mgr.dsrunning ? Color.blue : Color.orange)).opacity(0.14), in: Capsule())
+                }
+                HStack(spacing: 8) {
+                    StatusPill(title: L("Exploit"), ok: mgr.dsready, busy: mgr.dsrunning)
+                    StatusPill(title: L("System"), ok: mgr.vfsready && mgr.sbxready, busy: mgr.vfsrunning || mgr.sbxrunning)
+                    StatusPill(title: L("RemoteCall"), ok: mgr.rcready, busy: mgr.rcrunning || mgr.sceneTransitioning)
+                }
+            }
+            .padding(.vertical, 4)
+        }.laraCardRow()
+        .listRowBackground(Color.clear)
+        .listRowInsets(EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 0))
+    }
+
     private var AlertsSection: some View {
         Section {
             if !mgr.hasOffsets {
                 PlainAlert(title: "No offsets found!", icon: "exclamationmark.triangle.fill", text: "Offsets are missing. Click \"Run Exploit\" to load the signed profile offsets.")
             }
-        }
+        }.laraCardRow()
     }
     
     private var KRWSection: some View {
@@ -244,7 +285,7 @@ struct ContentView: View {
             if isdebugged() {
                 Text("Not available while a debugger is attached.")
             }
-        }
+        }.laraCardRow()
     }
     
     private var RCSection: some View {
@@ -320,7 +361,7 @@ struct ContentView: View {
                     }
                 }
                 .font(.footnote)
-            }
+            }.laraCardRow()
             #endif
         }
     }
@@ -340,7 +381,7 @@ struct ContentView: View {
                     exit(0)
                 })
             }
-        }
+        }.laraCardRow()
     }
     
     private var DebugSection: some View {
@@ -358,12 +399,32 @@ struct ContentView: View {
                                 .font(.system(.body, design: .monospaced))
                                 .foregroundColor(.secondary)
                         }
-                    }
+                    }.laraCardRow()
                 }
             }
         }
     }
 
+}
+
+private struct StatusPill: View {
+    let title: String
+    let ok: Bool
+    let busy: Bool
+
+    var body: some View {
+        HStack(spacing: 5) {
+            Circle()
+                .fill(ok ? Color.green : (busy ? Color.blue : Color.secondary.opacity(0.45)))
+                .frame(width: 7, height: 7)
+            Text(title)
+                .font(.caption2.weight(.semibold))
+                .foregroundColor(ok ? .primary : .secondary)
+        }
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Color(.secondarySystemGroupedBackground), in: Capsule())
+    }
 }
 
 // Separate observer so a new stdout line invalidates only the log section,
@@ -413,7 +474,7 @@ private struct InlineLogsView: View {
                 .foregroundColor(.red)
             } header: {
                 HeaderLabel(text: "Logs", icon: "terminal")
-            }
+            }.laraCardRow()
         }
     }
 }

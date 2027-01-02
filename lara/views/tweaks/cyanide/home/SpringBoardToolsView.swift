@@ -10,6 +10,13 @@
 import SwiftUI
 import UIKit
 
+func colortohex(_ color: Color) -> String {
+    let ui = UIColor(color)
+    var r: CGFloat = 0, g: CGFloat = 0, b: CGFloat = 0, a: CGFloat = 0
+    ui.getRed(&r, green: &g, blue: &b, alpha: &a)
+    return String(format: "#%02X%02X%02X (%02X)", Int(r*255), Int(g*255), Int(b*255), Int(a*255))
+}
+
 private struct SBMatItemState: Identifiable {
     let id: String
     let title: String
@@ -31,7 +38,7 @@ struct SpringBoardToolsView: View {
     var body: some View {
         List {
             Section(header: HeaderLabel(text: "Applying", icon: "checkmark"),
-                    footer: Text("Visible = Apple's recipe. Color = tint color and blur radius. Disabled = no material, what's behind shows through. Changes live in SpringBoard memory until respring. This is an in-memory alternative to the file-based SpringBoard Customizer.")) {
+                    footer: Text("Visible = Apple's recipe. Color = tint color and blur radius. Disabled = no material, what's behind shows through. Changes live in SpringBoard memory until respring.")) {
                 CyanideHomeRunButton(title: "Apply SpringBoard Tools", systemImage: "paintbrush",
                                      disabled: !mgr.rcready || items.isEmpty, running: running) {
                     apply()
@@ -40,7 +47,7 @@ struct SpringBoardToolsView: View {
                     resetAll()
                 } label: { Text(L("Reset All to Visible")) }
                 .disabled(running)
-            }
+            }.laraCardRow()
 
             ForEach($items) { $item in
                 Section(header: HeaderLabel(text: item.title, icon: item.icon)) {
@@ -72,7 +79,7 @@ struct SpringBoardToolsView: View {
                         }
                         Slider(value: $item.blur, in: 0...100, step: 1)
                     }
-                }
+                }.laraCardRow()
             }
 
             CyanideHomeStatusBanner(text: status)
@@ -118,6 +125,7 @@ struct SpringBoardToolsView: View {
             items[idx].mode = 0
         }
         UserDefaults.standard.removeObject(forKey: configKey)
+        TweakProfileStore.shared.setExtraSavedActive("springBoardTools", active: false)
         status = L("Reset to Visible. Tap Apply to restore Apple's recipes.")
     }
 
@@ -143,7 +151,10 @@ struct SpringBoardToolsView: View {
             return ok
         } completion: { ok in
             running = false
-            if ok { status = L("SpringBoard Tools applied. Respring to restore Apple's recipes.") }
+            if ok {
+                TweakProfileStore.shared.setExtraSavedActive("springBoardTools", active: true)
+                status = L("SpringBoard Tools applied. Respring to restore Apple's recipes.")
+            }
         }
     }
 }
