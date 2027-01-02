@@ -11,14 +11,11 @@
     <a href="LICENSE"><img alt="License" src="https://img.shields.io/badge/license-AGPL--3.0-blue"></a>
   </p>
   <p>
-    <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa"><b>⬇ Download lara-f2.ipa</b></a> ·
-    <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa.sha256">SHA-256</a> ·
+    <a href="https://github.com/Ping-2o/lara-f2/releases/latest/download/lara-f2.ipa"><b>Download lara-f2.ipa</b></a> ·
     <a href="https://github.com/Ping-2o/lara-f2/releases">All releases</a> ·
-    <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a> ·
-    <a href="https://lara-f2.pages.dev/stats">Profile stats</a>
+    <a href="https://github.com/Ping-2o/lara-f2/issues">Issues</a>
   </p>
   <p>
-    <a href="#highlights">Highlights</a> •
     <a href="#what-is-lara-f2">What is lara-f2</a> •
     <a href="#how-it-works">How it works</a> •
     <a href="#features">Features</a> •
@@ -26,16 +23,9 @@
     <a href="#install">Install</a> •
     <a href="#build">Build</a> •
     <a href="#cli-test-modes">CLI</a> •
-    <a href="#docs">Docs</a> •
     <a href="#credits--licenses">Credits</a>
   </p>
 </div>
-
-> **AI-generated security research.** This repository and its docs were written by autonomous
-> AI agents for authorized research on hardware the project owner owns and Apple's publicly
-> shipped firmware, for coordinated disclosure. lara-f2 is a **data-only** kernel R/W port:
-> no read-only-zone writes, no kernel code execution, no persistence. Read the
-> [disclaimer](#disclaimer--authorized-research) before building or running anything.
 
 ---
 
@@ -111,27 +101,6 @@ read-only Cloudflare Worker/Pages edge at **https://lara-f2.pages.dev**:
 ---
 
 ## How it works
-
-```text
-                  ┌─────────────────────────────────────────────────────┐
-                  │  Signed profile (Ed25519) — lara-f2.pages.dev       │
-                  │  offsets · va_layout · slide_pin/leak · ane_template │
-                  │  terminus_port · socket/RemoteCall layout metadata   │
-                  └───────────────────────┬─────────────────────────────┘
-                                          │ verify + cache (fail closed)
-                                          ▼
-  Run Exploit ──► KASLR slide pin / leak ──► ANE F2 carrier / socket carrier
-                                          │
-                                          ▼
-                              data-only kernel R/W (libkrw)
-                                          │
-             ┌────────────────────────────┼────────────────────────────┐
-             ▼                            ▼                            ▼
-    Initialize System              RemoteCall (SpringBoard)      Tweaks / File Manager
-    VFS overwrite + SBX escape     synthetic worker / socket     jinsb 2.6.0 runtime,
-    namecache · APFS · decrypt     TRO swap / JOP-disable        Cyanide/Fluidity/
-    OTA · ScreenTime                                              Cylinder ports
-```
 
 1. **Profile selection** — the app looks up the exact `hw.machine` + `kern.osversion` in the
    signed index, downloads/validates the signed profile and checks structural invariants.
@@ -302,23 +271,6 @@ Pass flags after `--` (or via the in-app flags field / `devicectl process launch
 
 The in-app flags field feeds `ds_flags_*` (launch-arg style). See
 [docs/BUILD.md](docs/BUILD.md) for more probe flags (`-rcdump3`, `-profilenetbad`, ...).
-
----
-
-## Docs
-
-| Document | Contents |
-|---|---|
-| [docs/EXPLOITATION.md](docs/EXPLOITATION.md) | ANE plane-ID bug, F2-A/F2-B, kwrite/kread, KASLR slide pin, libkrw, device proofs |
-| [docs/POST_EXPLOIT_SBX_VFS.md](docs/POST_EXPLOIT_SBX_VFS.md) | SBX escape, VFS overwrite, namecache, APFS, App Decrypt, OTA/ScreenTime, guarded paths |
-| [docs/LIBKRW_API.md](docs/LIBKRW_API.md) | libkrw API reference, context fields, retry/failure codes, limits |
-| [docs/REMOTECALL.md](docs/REMOTECALL.md) | RemoteCall synthetic worker, TRO swap/JOP-disable, vm_map tagged object + auto-fault |
-| [docs/LIFECYCLE_FIX.md](docs/LIFECYCLE_FIX.md) | Background/respring teardown, foreground re-init, one-shot overlay, signal cleanup |
-| [docs/AUTO_OFFSETS.md](docs/AUTO_OFFSETS.md) | Remote-only signed profile flow, profile schema, fail-closed behavior |
-| [docs/REMOTE_PROFILES.md](docs/REMOTE_PROFILES.md) | Worker endpoints, Ed25519 envelope format, ETag cache, stats, CLI test flags |
-| [docs/BUILD.md](docs/BUILD.md) | Build/sign/install, packaging, CLI modes, device safety checklist |
-| [docs/TWEAK_LOADER.md](docs/TWEAK_LOADER.md) | Tweak Loader recipes, previews and apply flow |
-| [docs/SYSTEM_TWEAKS.md](docs/SYSTEM_TWEAKS.md) | System tweaks reference |
 
 ---
 
