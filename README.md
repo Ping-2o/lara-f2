@@ -31,14 +31,16 @@
 
 ## Highlights
 
-**v2.2.1** (current, `main`)
+**v2.2.2** (current, `main`)
 
 * **Signed-profile-only kernel R/W** — no bundled or hardcoded offsets, no machine/build
   gates. Every offset, carrier field, VA layout, slide-pin/leak parameter and ANE template
   comes from an Ed25519-signed profile fetched from **https://lara-f2.pages.dev** and cached
   locally; unknown or incomplete builds fail closed.
 * **39-bit classic path** — proven F2 sel0/23-op carrier, socket carrier and compiler-clone
-  transport (H12/H13), working on iPhone 12–16 and most iPads.
+  transport (H12/H13), working on iPhone 12–16 and most iPads. v2.2.2 restores the
+  H12/A13 legacy clone mode, clone-client rotation/cooldown, PTOV slide cache and
+  selector-0 read-offset autodetect.
 * **42-bit wide-VA / MTE path** — profile `va_layout` (`va_bits`, masks, top-byte tag
   semantics), hardware-gated MTE tag preservation, fixed MTE-tagged physical-aperture
   handling, and single-carrier Terminus socket lifecycle adapted from Cyanide-terminus
