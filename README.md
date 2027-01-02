@@ -427,54 +427,6 @@ RootHideManagerApp (MIT).
 
 ---
 
-## Release history
-
-| Release | Summary |
-|---|---|
-| **v2.1.2** | jinsb runtime updated to 2.6.0/main; Tweaks UI no longer shows jinsb version; RemoteCall + jinsb device-verified on 24A435 |
-| **v2.1.1** | jinsb (34306) credit; RemoteCall fix for 39-bit non-MTE (valid zero profile offsets accepted) |
-| **v2.1.0** | `terminus-only` merged into `main`; PRs #310/#281/#305; Cyanide-terminus beta-12/13 42-bit/MTE KRW + RemoteCall port |
-| v2.0.4-terminus | MTE `aned` panic fix: socket-carrier default + ANE engine `pipe_count` mitigation (prerelease) |
-| v2.0.3-terminus | Hybrid: 39-bit classic path + 42-bit beta-4 ANE-direct/bulk (prerelease) |
-| v2.0.2-terminus | Adapted Cyanide-terminus beta-5 Terminus core port (prerelease) |
-| v2.0.1-terminus | Wide-VA/MTE A19 Pro fixes + RemoteCall watchdog (prerelease) |
-| v2.0.0-terminus | Terminus-only experimental line (prerelease) |
-| v1.1.3 | h12 null guards/fallback, MTE read-only safe selftest, asset fix |
-| v1.1.2 | MTE auto-resume/init timeout, wide-VA sbx, dirtyZero 27 |
-| v1.1.1 | Terminus runtime gated off wide-VA/MTE, 39-bit socket only |
-| v1.1.0 | Terminus runtime backend merge + PR batch |
-| v1.0.20 | Stable classic lara-f2 line before the Terminus work |
-
-Full notes for recent releases: [RELEASE_NOTES_v2.1.2.md](RELEASE_NOTES_v2.1.2.md),
-[RELEASE_NOTES_v2.1.1.md](RELEASE_NOTES_v2.1.1.md); see the
-[release page](https://github.com/Ping-2o/lara-f2/releases) for earlier versions.
-
----
-
-## Known limitations
-
-- **42-bit / MTE hardware** — the 42-bit wide-VA/MTE path (socket/tag handling, bulk pointer
-  repair/restore, MTE-bounded slide scan) is **compile/static verified only**; no MTE device
-  (A18/A19 Pro, M2/M4 iPad) was available locally. 39-bit classic devices are device-verified
-  (iPhone 16e `iPhone17,5` / 24A435). Retest with logs on MTE hardware is required before
-  relying on it.
-- **27.3+ / missing profiles** — profiles are signed per exact machine + build; unsupported
-  combinations fail closed with no profile. 27.3+ has no supported slide leak and needs a
-  seeded/cached slide.
-- **Cylinder live animation** — the Cylinder-Reborn port ships the embedded Lua 5.5.1 runtime,
-  bundled effects, catalog/prefs/formulas/script viewer and in-app Lua preview. Live
-  SpringBoard per-frame Lua animation is not applied via current RemoteCall-only primitives;
-  the SpringBoard screen probes hook points and installs only the supporting visibility hook,
-  with no fake success.
-- **DarkBoard** — experimental, marked Broken/disabled.
-- **Tweaks/UI issues** (dirtyZero submenus, font/JIT panics) are separate from the core
-  exploit and may still be broken.
-- **Respring / reboot** — after a panic or wedged session, reboot before starting a new
-  session. Background/foreground transitions retain or cleanly re-init the session; the
-  foreground resume is off-main.
-
----
-
 ## Disclaimer & authorized research
 
 This is **AI-generated security research** for coordinated disclosure. It targets only the
