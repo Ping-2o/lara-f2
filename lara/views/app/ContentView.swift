@@ -167,7 +167,7 @@ struct ContentView: View {
                             mgr.sbxescape()
                         }
                     })
-                    .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready))
+                    .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.sceneTransitioning || mgr.vfsrunning || mgr.sbxrunning || (mgr.vfsready && mgr.sbxready))
                 }
                 // VFS-only path for A19 MTE devices / Font Overwrite:
                 // separate row so the two buttons never render as one
@@ -188,7 +188,7 @@ struct ContentView: View {
                         Button(L("Font Overwrite")) {
                             mgr.vfsinit()
                         }
-                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.vfsrunning || mgr.sbxrunning || mgr.vfsready)
+                        .disabled(!mgr.hasOffsets || !mgr.dsready || mgr.sceneTransitioning || mgr.vfsrunning || mgr.sbxrunning || mgr.vfsready)
                         Text(L("VFS only (skips sandbox escape)"))
                             .font(.caption2)
                             .foregroundColor(.secondary)
@@ -213,7 +213,7 @@ struct ContentView: View {
                     Button("Initialize VFS", action: {
                         mgr.vfsinit()
                     })
-                    .disabled(!mgr.dsready || mgr.vfsready || mgr.vfsrunning || isdebugged())
+                    .disabled(!mgr.dsready || mgr.sceneTransitioning || mgr.vfsready || mgr.vfsrunning || isdebugged())
                 }
             }
             
@@ -234,7 +234,7 @@ struct ContentView: View {
                     Button("Escape Sandbox", action: {
                         mgr.sbxescape()
                     })
-                    .disabled(!mgr.dsready || mgr.sbxready || mgr.sbxrunning || isdebugged())
+                    .disabled(!mgr.dsready || mgr.sceneTransitioning || mgr.sbxready || mgr.sbxrunning || isdebugged())
                 }
             }
         

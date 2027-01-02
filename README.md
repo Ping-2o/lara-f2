@@ -31,7 +31,7 @@
 
 ## Highlights
 
-**v2.2.2** (current, `main`)
+**v2.2.3** (current, `main`)
 
 * **Signed-profile-only kernel R/W** — no bundled or hardcoded offsets, no machine/build
   gates. Every offset, carrier field, VA layout, slide-pin/leak parameter and ANE template

@@ -958,7 +958,11 @@ final class laramgr: ObservableObject {
     }
     
     func vfsinit(completion: ((Bool) -> Void)? = nil) {
-        guard dsready, hasOffsets, !vfsrunning else { return }
+        guard dsready, hasOffsets, !vfsrunning, !sceneTransitioning,
+              krw_is_operational() != 0 else {
+            completion?(false)
+            return
+        }
         vfs_setlogcallback(laramgr.vfslogcallback)
         vfs_setprogresscallback { progress in
             DispatchQueue.main.async {
@@ -1000,7 +1004,11 @@ final class laramgr: ObservableObject {
     }
 
     func sbxescape(completion: ((Bool) -> Void)? = nil) {
-        guard dsready, hasOffsets, !sbxrunning else { return }
+        guard dsready, hasOffsets, !sbxrunning, !sceneTransitioning,
+              krw_is_operational() != 0 else {
+            completion?(false)
+            return
+        }
         sbxattempted = true
         sbxfailed = false
         sbxrunning = true
