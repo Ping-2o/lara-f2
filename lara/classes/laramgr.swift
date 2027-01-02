@@ -1450,6 +1450,99 @@ final class laramgr: ObservableObject {
         completion?(false)
     }
 
+    // Remove an xattr from another app's bundle. iOS 27 hides app bundles
+    // from the app sandbox even with the read-write extension; try the active
+    // SpringBoard RemoteCall first, then root daemons that hold the
+    // storage.AppBundles entitlement (containermanagerd and friends).
+    func sbxRemovexattrViaHost(_ paths: [String], key: String,
+                               completion: @escaping ([String: Int]?) -> Void) {
+        guard dsready, !rcrunning, !lifecycleTeardownInFlight else {
+            completion(nil)
+            return
+        }
+        rcrunning = true
+        let generation = lifecycleGeneration
+
+        var results: [String: Int] = [:]
+        var remaining = paths
+
+        if let proc = sbProc, !proc.isBroken {
+            logmsg("(sbx) trying removexattr via SpringBoard RemoteCall...")
+            for path in remaining {
+                let rc = path.withCString { p in
+                    key.withCString { k in sbx_remote_removexattr(proc, p, k) }
+                }
+                if rc == 0 || rc == Int(ENOATTR) {
+                    results[path] = Int(rc)
+                }
+            }
+            remaining = remaining.filter { results[$0] == nil }
+            if remaining.isEmpty {
+                rcrunning = false
+                completion(results)
+                return
+            }
+            logmsg("(sbx) SpringBoard denied removexattr for \(remaining.count) app(s)")
+        }
+
+        let candidates = ["containermanagerd", "containermanagerd_system", "com.apple.MobileInstallationHel", "installd"]
+        DispatchQueue.global(qos: .userInitiated).async { [weak self] in
+            rc_set_term_first_guard_timeout_ms(4000)
+            sbx_start_containermanager_poker()
+            for name in candidates {
+                if remaining.isEmpty { break }
+                for attempt in 1...4 {
+                    if remaining.isEmpty { break }
+                    DispatchQueue.main.async {
+                        self?.logmsg("(sbx) initializing RemoteCall on \(name) (attempt \(attempt))...")
+                    }
+                    let proc = RemoteCall(process: name, useMigFilterBypass: false)
+                    guard let proc else {
+                        let error = RemoteCall.lastInitError() ?? "unknown"
+                        DispatchQueue.main.async {
+                            self?.logmsg("(sbx) RemoteCall on \(name) failed: \(error)")
+                        }
+                        continue
+                    }
+                    var stillPending: [String] = []
+                    var firstErr: Int32 = 0
+                    for path in remaining {
+                        let rc = path.withCString { p in
+                            key.withCString { k in sbx_remote_removexattr(proc, p, k) }
+                        }
+                        if rc == 0 || rc == Int(ENOATTR) {
+                            results[path] = Int(rc)
+                        } else {
+                            stillPending.append(path)
+                            if firstErr == 0 { firstErr = rc }
+                        }
+                    }
+                    proc.destroy()
+                    remaining = stillPending
+                    if remaining.isEmpty { break }
+                    let pendingCount = remaining.count
+                    DispatchQueue.main.async {
+                        self?.logmsg("(sbx) \(name) removexattr failed (errno \(Int(firstErr))) for \(pendingCount) app(s)")
+                    }
+                    break
+                }
+            }
+            sbx_stop_containermanager_poker()
+            rc_set_term_first_guard_timeout_ms(10000)
+
+            DispatchQueue.main.async {
+                guard let self else { return }
+                self.rcrunning = false
+                if self.lifecycleGeneration != generation || self.lifecycleTeardownInFlight || self.appInBackground {
+                    self.logmsg("(sbx) host RemoteCall finished after lifecycle change; results discarded")
+                    completion(nil)
+                    return
+                }
+                completion(results.isEmpty ? nil : results)
+            }
+        }
+    }
+
     //  params:
     //  - name: function to call
     //  - args: up to 8 args in registers (x0-x7) and extra args passed to stack pointer
