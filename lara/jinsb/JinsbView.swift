@@ -1,0 +1,280 @@
+//
+//  JinsbView.swift
+//  lara-f2
+//
+//  jinsb 2.1.1 integration.  The C/ObjC runtime in this folder is vendored
+//  from 34306/jinsb 2.1.1 and keeps jinsb's own JavaScript prelude, hook engine,
+//  kernel-assisted SpringBoard bootstrap, sources format and preferences.
+//  These SwiftUI pages only present that runtime inside lara-f2's Tweaks tab.
+//
+
+import SwiftUI
+
+extension Notification.Name {
+    static let jinsbSourcesChanged = Notification.Name("SourcesChanged")
+}
+
+func jinsbString(_ value: Any?) -> String {
+    if let s = value as? String { return s }
+    if let n = value as? NSNumber { return n.stringValue }
+    return ""
+}
+
+struct JinsbView: View {
+    @ObservedObject var mgr: laramgr
+
+    @State private var ready = jinsb_bridge_ready()
+    @State private var starting = false
+    @State private var installed: [[String: Any]] = []
+    @State private var reloadToken = 0
+    @State private var errorMessage: String?
+    @State private var infoMessage: String?
+
+    private var springBoardTweaks: [[String: Any]] {
+        installed.filter { jinsbString($0["app"]).isEmpty }
+    }
+
+    private var appTweaks: [[String: Any]] {
+        installed.filter { !jinsbString($0["app"]).isEmpty }
+    }
+
+    var body: some View {
+        List {
+            bridgeSection
+            installedSection
+            if !appTweaks.isEmpty { appTweaksSection }
+            sourcesSection
+            runtimeSection
+            aboutSection
+        }
+        .navigationTitle("Jinsb")
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { reload() }
+        .onReceive(NotificationCenter.default.publisher(for: .jinsbSourcesChanged)) { _ in
+            reload()
+        }
+        .alert("Jinsb", isPresented: Binding(
+            get: { errorMessage != nil || infoMessage != nil },
+            set: { if !$0 { errorMessage = nil; infoMessage = nil } }
+        )) {
+            Button("OK", role: .cancel) { errorMessage = nil; infoMessage = nil }
+        } message: {
+            Text(errorMessage ?? infoMessage ?? "")
+        }
+    }
+
+    // MARK: - Bridge
+
+    @ViewBuilder private var bridgeSection: some View {
+        Section {
+            if ready {
+                Label {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("SpringBoard bridge active")
+                        Text("jinsb hooks and scripts are running in SpringBoard")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                } icon: {
+                    Image(systemName: "checkmark.circle.fill").foregroundStyle(.green)
+                }
+                Button(role: .destructive) {
+                    jinsb_remove_hooks()
+                    infoMessage = "Hooks removed from SpringBoard. Reopen lara and tap Inject to start them again."
+                } label: {
+                    Label("Remove Hooks", systemImage: "xmark.octagon")
+                }
+            } else {
+                Button {
+                    inject()
+                } label: {
+                    HStack {
+                        Label(starting ? "Injecting…" : "Inject into SpringBoard", systemImage: "bolt.fill")
+                        Spacer()
+                        if starting { ProgressView() }
+                    }
+                }
+                .disabled(starting || !mgr.dsready || jinsb_bridge_starting())
+            }
+        } header: {
+            HeaderLabel(text: "SpringBoard Bridge", icon: "bolt.fill")
+        } footer: {
+            Text(ready
+                 ? "Keep lara open in the background. Without SpringBoard keep-alive, hooks are removed when lara leaves the foreground and restored when it returns."
+                 : "Uses jinsb 2.1.1's own kernel-assisted bootstrap and hook engine through lara's kernel read/write session. Kernel read/write must be ready.")
+        }
+    }
+
+    private func inject() {
+        if starting || jinsb_bridge_starting() { return }
+        starting = true
+        jinsb_bootstrap { error in
+            starting = false
+            ready = jinsb_bridge_ready()
+            if let error = error { errorMessage = error }
+            reload()
+        }
+    }
+
+    // MARK: - Installed tweaks
+
+    @ViewBuilder private var installedSection: some View {
+        Section {
+            if springBoardTweaks.isEmpty {
+                Text("No SpringBoard tweaks installed. Open Jinsb Sources to install one.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            } else {
+                ForEach(springBoardTweaks, id: \.jinsbRowID) { package in
+                    JinsbTweakRow(package: package, onChanged: reload)
+                }
+            }
+        } header: {
+            HeaderLabel(text: "Installed Tweaks", icon: "puzzlepiece.extension.fill")
+        } footer: {
+            Text("A tweak from a source starts and stops with its switch. Swipe a row to remove it. Settings apply at once. Toggles choose what the next Inject starts; a tweak already running stays until lara ends.")
+        }
+    }
+
+    @ViewBuilder private var appTweaksSection: some View {
+        Section {
+            ForEach(appTweaks, id: \.jinsbRowID) { package in
+                NavigationLink {
+                    JinsbPackageView(package: package)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(jinsbString(package["name"]).isEmpty ? jinsbString(package["id"]) : jinsbString(package["name"]))
+                        Text("App tweak · \(jinsbString(package["app"])) · \(jinsbString(package["version"]))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        } header: {
+            HeaderLabel(text: "App Tweaks (Idle)", icon: "app.badge")
+        } footer: {
+            Text("These jinsb packages target another app. jinsb's per-app injection is not part of this lara port, so they stay installed but do not run.")
+        }
+    }
+
+    // MARK: - Sources / runtime
+
+    private var sourcesSection: some View {
+        Section(header: HeaderLabel(text: "Sources", icon: "shippingbox")) {
+            NavigationLink {
+                JinsbSourcesView()
+            } label: {
+                Label("Jinsb Sources", systemImage: "list.bullet.rectangle")
+            }
+        }
+    }
+
+    private var runtimeSection: some View {
+        Section(header: HeaderLabel(text: "Runtime", icon: "terminal")) {
+            NavigationLink {
+                JinsbLogView()
+            } label: {
+                Label("Bridge Log", systemImage: "doc.text.magnifyingglass")
+            }
+            NavigationLink {
+                JinsbConsoleView()
+            } label: {
+                Label("JavaScript Console", systemImage: "chevron.left.forwardslash.chevron.right")
+            }
+        }
+    }
+
+    private var aboutSection: some View {
+        Section {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("jinsb 2.1.1")
+                    .font(.headline)
+                Text("Script, hook, injection, source and preference code is vendored from 34306/jinsb tag 2.1.1. Scripts use jinsb's own API (hook, always, filter, views, after, every, pref, onPrefs, onSwitch, whenGone) rather than lara's RemoteCall JavaScript shim.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .padding(.vertical, 2)
+        }
+    }
+
+    private func reload() {
+        installed = jinsb_sources_installed()
+        ready = jinsb_bridge_ready()
+        reloadToken += 1
+    }
+}
+
+private extension Dictionary where Key == String, Value == Any {
+    var jinsbRowID: String {
+        var id = jinsbString(self["id"])
+        if id.isEmpty { id = UUID().uuidString }
+        return id
+    }
+}
+
+struct JinsbTweakRow: View {
+    let package: [String: Any]
+    let onChanged: () -> Void
+
+    @State private var enabled: Bool = false
+    @State private var refresh = 0
+
+    private var identifier: String { jinsbString(package["id"]) }
+    private var title: String {
+        let n = jinsbString(package["name"])
+        return n.isEmpty ? identifier : n
+    }
+    private var hasSettings: Bool {
+        jinsb_prefs_schema(identifier).isEmpty == false
+    }
+
+    var body: some View {
+        HStack(spacing: 8) {
+            if hasSettings {
+                NavigationLink {
+                    JinsbPrefsView(identifier: identifier, title: title)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(title)
+                        Text("\(jinsbString(package["version"])) · Settings")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                    Text(jinsbString(package["version"]))
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            Toggle("", isOn: Binding(
+                get: { enabled },
+                set: { on in
+                    enabled = on
+                    jinsb_tweak_set(identifier, on)
+                    let id = identifier
+                    DispatchQueue.global(qos: .userInitiated).async {
+                        jinsb_script_set_active(id, on)
+                    }
+                }
+            ))
+            .labelsHidden()
+            .disabled(!jinsb_tweak_fits(identifier))
+        }
+        .onAppear {
+            enabled = jinsb_tweak_on(identifier)
+        }
+        .onChange(of: refresh) { _ in enabled = jinsb_tweak_on(identifier) }
+        .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+            Button(role: .destructive) {
+                jinsb_sources_uninstall(identifier)
+                onChanged()
+            } label: {
+                Label("Remove", systemImage: "trash")
+            }
+        }
+    }
+}
