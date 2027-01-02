@@ -102,7 +102,7 @@ struct lara: App {
                 _ = CyanideHomeURLHandler.handle(url)
             }
             .onAppear {
-                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit")
+                let isAutorun = CommandLine.arguments.contains("-autorun") || CommandLine.arguments.contains("-primtest") || CommandLine.arguments.contains("-rcprobe") || CommandLine.arguments.contains("-rctest") || CommandLine.arguments.contains("-jinsbtest") || CommandLine.arguments.contains("-rcdump2") || CommandLine.arguments.contains("-rcdump3") || CommandLine.arguments.contains("-lifetest") || CommandLine.arguments.contains("-sysinit") || CommandLine.arguments.contains("-sigtermtest") || CommandLine.arguments.contains("-doubleinit")
                 gAutorunMode = isAutorun
                 if isAutorun {
                     let docsPath = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first!.path
@@ -430,6 +430,20 @@ struct lara: App {
                                     print("[rctest] result=\(r)")
                                     fflush(stdout)
                                     DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit(0) }
+                                    return
+                                }
+                                if CommandLine.arguments.contains("-jinsbtest") && success {
+                                    jinsb_bootstrap { err in
+                                        let ready = jinsb_bridge_ready()
+                                        let ev = jinsb_eval("1+1")
+                                        let hasHook = jinsb_eval("typeof hook")
+                                        let resEv = jinsb_eval("@1+1")
+                                        let log = jinsb_log_text()
+                                        print("[jinsbtest] bootstrap=\(err == nil ? 1 : 0) ready=\(ready ? 1 : 0) err=\(err ?? "none") eval=\(ev) hook=\(hasHook) resident=\(jinsb_resident_wanted() ? 1 : 0) residentEval=\(resEv) device=\(log.contains("iPhone17,5") ? 1 : 0) build=\(log.contains("24A435") ? 1 : 0)")
+                                        fflush(stdout)
+                                        if ready { jinsb_remove_hooks() }
+                                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) { exit((err == nil && ready && ev == "2") ? 0 : 1) }
+                                    }
                                     return
                                 }
                                 if CommandLine.arguments.contains("-dump") && success {

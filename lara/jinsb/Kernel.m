@@ -121,7 +121,9 @@ int fc_kwrite64(const char *what, uint64_t address, uint64_t value, int live) {
     return -1;
 }
 
-int kernel_run(void (*hook)(void)) {
+static int g_sessions;
+int kernel_busy(void) { return g_sessions; }
+static int kernel_session(void (*hook)(void)) {
     if (!ds_is_ready()) {
         app_log("[K] RESULT: lara kernel read/write is not ready");
         return -1;
@@ -153,6 +155,7 @@ int kernel_run(void (*hook)(void)) {
     app_log("[K] kernel session left open for lara");
     return 0;
 }
+int kernel_run(void (*hook)(void)) { g_sessions++; int r = kernel_session(hook); g_sessions--; return r; }
 
 int kernel_selftest(void) {
     return -1;

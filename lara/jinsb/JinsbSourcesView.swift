@@ -2,27 +2,98 @@
 //  JinsbSourcesView.swift
 //  lara-f2
 //
-//  jinsb 2.1.1 sources browser: repo.json sources, packages, install/remove,
-//  and per-package settings.  All network, parsing, checksum and storage work
-//  is done by the vendored jinsb Sources.m.
+//  jinsb sources browser: repo.json sources, packages, search, updates,
+//  install/remove, and per-package settings. All network, parsing, checksum and
+//  storage work is done by the vendored jinsb Sources.m.
 //
 
 import SwiftUI
 
 struct JinsbSourcesView: View {
     @State private var sources: [[String: Any]] = []
+    @State private var updates: [[String: Any]] = []
+    @State private var waiting: [String] = []
+    @State private var updating = false
+    @State private var searchText = ""
     @State private var showingAdd = false
     @State private var newURL = ""
     @State private var alertMessage: String?
 
+    private var searchResults: [[String: Any]] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        return q.isEmpty ? [] : jinsb_sources_search(q, nil)
+    }
+
     var body: some View {
         List {
+            if !searchText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                Section {
+                    let results = searchResults
+                    if results.isEmpty {
+                        Text("Nothing found.")
+                            .foregroundStyle(.secondary)
+                    } else {
+                        ForEach(results, id: \.jinsbPackageRowID) { package in
+                            NavigationLink {
+                                JinsbPackageView(package: package)
+                            } label: {
+                                JinsbPackageRow(package: package)
+                            }
+                        }
+                    }
+                } header: {
+                    HeaderLabel(text: "Search Results", icon: "magnifyingglass")
+                }
+            }
+            if !updates.isEmpty || !waiting.isEmpty {
+                Section {
+                    ForEach(updates, id: \.jinsbPackageRowID) { package in
+                        NavigationLink {
+                            JinsbPackageView(package: package)
+                        } label: {
+                            JinsbPackageRow(package: package)
+                        }
+                    }
+                    if updates.count > 1 {
+                        Button {
+                            updateAll()
+                        } label: {
+                            HStack {
+                                Text(updating ? "Updating…" : "Update All")
+                                Spacer()
+                                if updating { ProgressView() }
+                            }
+                        }
+                        .disabled(updating)
+                    }
+                } header: {
+                    HeaderLabel(text: "Updates", icon: "arrow.down.circle.fill")
+                } footer: {
+                    if waiting.isEmpty {
+                        Text("Newer versions of installed tweaks from their sources.")
+                    } else {
+                        Text("Updated, but the old version is still running: \(waiting.joined(separator: ", ")). Close lara, open it again and tap Inject.")
+                    }
+                }
+            }
             Section {
                 ForEach(sources, id: \.jinsbSourceID) { source in
                     NavigationLink {
                         JinsbSourcePackagesView(url: jinsbString(source["url"]))
                     } label: {
                         JinsbSourceRow(source: source)
+                    }
+                    .contextMenu {
+                        if jinsbString(source["url"]).hasPrefix("http") {
+                            Button {
+                                UIPasteboard.general.string = jinsbString(source["url"])
+                            } label: {
+                                Label("Copy Source Address", systemImage: "doc.on.doc")
+                            }
+                            ShareLink(item: jinsbString(source["url"])) {
+                                Label("Share…", systemImage: "square.and.arrow.up")
+                            }
+                        }
                     }
                     .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                         if jinsbString(source["url"]) != "jinsb://default" {
@@ -36,10 +107,11 @@ struct JinsbSourcesView: View {
                     }
                 }
             } footer: {
-                Text("A source is a folder on a web server with a repo.json (jinsb format). Cydia and Sileo repos do not work. Pull down to check sources again. Swipe a source to remove it; its installed tweaks stay.")
+                Text("A source is a folder on a web server with a repo.json (jinsb format). Cydia and Sileo repos do not work. Pull down to check sources again. Swipe a source to remove it; its installed tweaks stay. Touch and hold a source to copy or share its address.")
             }
         }
         .navigationTitle("Jinsb Sources")
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search all sources")
         .toolbar {
             ToolbarItem(placement: .navigationBarTrailing) {
                 Button {
@@ -59,6 +131,7 @@ struct JinsbSourcesView: View {
             reload()
         }
         .onAppear {
+            jinsb_prepare_last_call()
             reload()
             jinsb_sources_refresh(nil)
         }
@@ -92,6 +165,18 @@ struct JinsbSourcesView: View {
 
     private func reload() {
         sources = jinsb_sources_all()
+        updates = jinsb_sources_updates()
+        waiting = jinsb_sources_waiting()
+    }
+
+    private func updateAll() {
+        if updating { return }
+        updating = true
+        jinsb_sources_update_all { error in
+            updating = false
+            reload()
+            if let error = error { alertMessage = error }
+        }
     }
 }
 
@@ -115,7 +200,8 @@ struct JinsbSourceRow: View {
     private var subtitle: String {
         let error = jinsbString(source["error"])
         if !error.isEmpty && packages.isEmpty { return "Not usable: \(error)" }
-        return packages.count == 1 ? "1 tweak" : "\(packages.count) tweaks"
+        let base = packages.count == 1 ? "1 tweak" : "\(packages.count) tweaks"
+        return error.isEmpty ? base : "\(base) · not refreshed: \(error)"
     }
 
     var body: some View {
@@ -188,6 +274,21 @@ struct JinsbSourcePackagesView: View {
     let url: String
 
     @State private var source: [String: Any]?
+    @State private var searchText = ""
+
+    private var filteredGroups: [Group] {
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        if q.isEmpty { return groups }
+        let matched = jinsb_sources_search(q, url)
+        var bySection: [String: [[String: Any]]] = [:]
+        for package in matched {
+            let raw = jinsbString(package["section"])
+            bySection[raw.isEmpty ? "Tweaks" : raw, default: []].append(package)
+        }
+        return bySection.keys.sorted { $0.localizedCaseInsensitiveCompare($1) == .orderedAscending }.map { key in
+            Group(name: key, packages: bySection[key] ?? [])
+        }
+    }
 
     private struct Group: Identifiable {
         let name: String
@@ -223,7 +324,7 @@ struct JinsbSourcePackagesView: View {
                     }
                 }
             }
-            if groups.isEmpty {
+            if filteredGroups.isEmpty {
                 Section {
                     let error = jinsbString(source?["error"])
                     if !error.isEmpty {
@@ -235,7 +336,7 @@ struct JinsbSourcePackagesView: View {
                     }
                 }
             } else {
-                ForEach(groups) { group in
+                ForEach(filteredGroups) { group in
                     Section(group.name) {
                         ForEach(group.packages, id: \.jinsbPackageRowID) { package in
                             NavigationLink {
@@ -250,6 +351,7 @@ struct JinsbSourcePackagesView: View {
         }
         .navigationTitle(jinsbString(source?["name"]).isEmpty ? "Packages" : jinsbString(source?["name"]))
         .navigationBarTitleDisplayMode(.inline)
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search this source")
         .refreshable {
             await withCheckedContinuation { (continuation: CheckedContinuation<Void, Never>) in
                 jinsb_sources_refresh {
@@ -438,7 +540,9 @@ struct JinsbPackageView: View {
                         Label("Remove", systemImage: "trash")
                     }
                 } footer: {
-                    if app.isEmpty {
+                    if jinsb_sources_waiting().contains(identifier) {
+                        Text("The old version is still running. To start the new one, close lara, open it again and tap Inject.")
+                    } else if app.isEmpty {
                         Text(jinsb_bridge_ready() ? "The tweak is running. Its switch is also on the Jinsb page in Tweaks." : "The tweak starts with the next Inject. Its switch is also on the Jinsb page in Tweaks.")
                     }
                 }

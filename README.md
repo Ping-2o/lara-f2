@@ -313,3 +313,6 @@ v2.1.0 merges `terminus-only` (v2.0.1–v2.0.4-terminus + Glass Control), PRs #3
 
 ## v2.1.1 final release
 v2.1.1 adds the **jinsb (34306)** credit for the jinsb 2.1.1 runtime ported to the Tweaks tab (PR #310) and fixes RemoteCall on 39-bit non-MTE devices after the v2.1.0 Cyanide beta-13 port (valid zero-valued profile offsets `ipc_entry_object = 0` / `thread_ro_owner = 0` were rejected as missing). Verified on iPhone17,5 / 24A435: RemoteCall init OK, remote `getpid` matches SpringBoard (37), selftests pass, NSBar apply/update/stop, clean `SOCKET_CARRIER DEINIT PASS`. 42-bit/MTE remains static-verified only. See `RELEASE_NOTES_v2.1.1.md`.
+
+## v2.1.2 final release
+v2.1.2 updates the vendored **jinsb** runtime from 2.1.1 to upstream **2.6.0 / main (`b16602c`)** (author **34306**), adding sources search, large sources, updates/Update All, tweak crash attribution (including SpringBoard scripts), runtime SpringBoard ivar writes/stable ivar lookup, `setPref()`/`traffic()`/`post()`, tweaks staying in SpringBoard when lara is closed (resident engine, "Stay without lara"), and bridge/injection hardening. Device-verified on iPhone17,5 / 24A435: RemoteCall init OK + getpid match, jinsb bootstrap + script eval + resident eval (`@1+1=2`), selftests pass, clean `SOCKET_CARRIER DEINIT PASS`. 42-bit/MTE remains static-verified only. See `RELEASE_NOTES_v2.1.2.md`.

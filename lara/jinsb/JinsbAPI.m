@@ -1,5 +1,5 @@
 //  JinsbAPI.m
-//  Swift-facing wrapper around the vendored jinsb 2.1.1 runtime.
+//  Swift-facing wrapper around the vendored jinsb 2.6.0/main runtime.
 
 #import "JinsbAPI.h"
 #import "JinsbSupport.h"
@@ -9,8 +9,11 @@
 #import "Prefs.h"
 #import "Script.h"
 #import "Sources.h"
+#import "Resident.h"
+#import "LastCall.h"
 #import <UIKit/UIKit.h>
 #import <pthread.h>
+#import <sys/sysctl.h>
 
 // Declared in Kernel.m (jinsb's Bootstrap globals are defined in Inject.m).
 extern int g_inj_ready;
@@ -20,6 +23,44 @@ extern int g_inj_local;
 static BOOL gStarting;
 static BOOL gLifecycleInstalled;
 static NSString *gLastBootstrapError;
+static BOOL gLastCallPrepared;
+static NSString *gLastCrashWho;
+static NSString *gLastCrashWhat;
+
+void jinsb_log_device_info(void) {
+    char model[32] = {0}, build[32] = {0};
+    size_t n = sizeof model - 1; sysctlbyname("hw.machine", model, &n, NULL, 0);
+    n = sizeof build - 1; sysctlbyname("kern.osversion", build, &n, NULL, 0);
+    NSMutableArray *a = [NSMutableArray array];
+    for (NSDictionary *p in sources_installed())
+        [a addObject:[NSString stringWithFormat:@"%@ %@%@", p[@"id"], p[@"version"] ?: @"?", rl_tweak_on(p[@"id"]) ? @"" : @" (off)"]];
+    jinsb_log_append([[NSString stringWithFormat:@"[INFO] %s, iOS %@ (%s)", model, UIDevice.currentDevice.systemVersion, build] UTF8String]);
+    jinsb_log_append([[NSString stringWithFormat:@"[INFO] from sources: %@", a.count ? [a componentsJoinedByString:@", "] : @"none"] UTF8String]);
+}
+
+void jinsb_prepare_last_call(void) {
+    if (gLastCallPrepared) return;
+    gLastCallPrepared = YES;
+    NSString *dir = NSSearchPathForDirectoriesInDomains(NSLibraryDirectory, NSUserDomainMask, YES).firstObject;
+    NSString *who = nil, *what = nil;
+    if (last_call_open([dir stringByAppendingPathComponent:@"last_call"], &who, &what)) {
+        gLastCrashWho = who; gLastCrashWhat = what;
+        jinsb_log_append([[NSString stringWithFormat:@"[JS %@] SpringBoard ended in the last run while this tweak was calling %@", who, what] UTF8String]);
+    }
+    last_call_stay_open([dir stringByAppendingPathComponent:@"last_call_stay"]);
+    if (!gLastCrashWho && last_call_stayed(&who, &what)) {
+        gLastCrashWho = who; gLastCrashWhat = what;
+        jinsb_log_append([[NSString stringWithFormat:@"[JS %@] SpringBoard ended while this tweak was calling %@", who, what] UTF8String]);
+    }
+    [NSNotificationCenter.defaultCenter addObserverForName:LastCallEnded object:nil queue:NSOperationQueue.mainQueue usingBlock:^(NSNotification *note) {
+        gLastCrashWho = note.userInfo[@"who"]; gLastCrashWhat = note.userInfo[@"what"];
+        jinsb_log_append([[NSString stringWithFormat:@"[JS %@] SpringBoard ended while this tweak was calling %@", gLastCrashWho ?: @"?", gLastCrashWhat ?: @"?"] UTF8String]);
+    }];
+}
+NSString *jinsb_last_crash_who(void) { return gLastCrashWho; }
+NSString *jinsb_last_crash_what(void) { return gLastCrashWhat; }
+BOOL jinsb_resident_wanted(void) { return rl_resident_wanted(); }
+void jinsb_resident_set_wanted(BOOL on) { [NSUserDefaults.standardUserDefaults setBool:on forKey:kResident]; }
 
 static void jinsb_inject_hook(void) {
     int r = inject_bootstrap();
@@ -75,6 +116,7 @@ void jinsb_bootstrap(void (^done)(NSString * _Nullable error)) {
     dispatch_async(dispatch_get_global_queue(QOS_CLASS_USER_INITIATED, 0), ^{
         NSString *error = nil;
         prefs_keep_copy();
+        jinsb_log_device_info();
 
         int run = kernel_run(jinsb_inject_hook);
         if (run != 0) {
@@ -140,11 +182,16 @@ void jinsb_sources_install(NSDictionary<NSString *, id> *package, void (^done)(N
 void jinsb_sources_uninstall(NSString *identifier) { sources_uninstall(identifier); }
 NSDictionary<NSString *, id> * _Nullable jinsb_sources_available(NSString *identifier) { return sources_available_package(identifier); }
 void jinsb_sources_icon(NSDictionary<NSString *, id> *item, void (^done)(UIImage *)) { sources_icon(item, done); }
+NSArray<NSDictionary<NSString *, id> *> *jinsb_sources_search(NSString *query, NSString *url) { return sources_search(query ?: @"", url); }
+NSArray<NSDictionary<NSString *, id> *> *jinsb_sources_updates(void) { return sources_updates(); }
+void jinsb_sources_update_all(void (^done)(NSString *)) { sources_update_all(done); }
+NSArray<NSString *> *jinsb_sources_waiting(void) { return sources_waiting(); }
 NSArray<NSDictionary<NSString *, id> *> *jinsb_sources_installed(void) { return sources_installed(); }
 NSDictionary<NSString *, id> * _Nullable jinsb_installed_package(NSString *identifier) { return sources_installed_package(identifier); }
 BOOL jinsb_script_start(NSString *identifier) { return script_start(identifier); }
 void jinsb_script_set_active(NSString *identifier, BOOL active) { script_set_active(identifier, active); }
 BOOL jinsb_script_is_running(NSString *identifier) { return script_is_running(identifier); }
+BOOL jinsb_script_is_loaded(NSString *identifier) { return script_is_loaded(identifier); }
 BOOL jinsb_tweak_on(NSString *identifier) { return rl_tweak_on(identifier); }
 void jinsb_tweak_set(NSString *identifier, BOOL on) { rl_tweak_set(identifier, on); }
 BOOL jinsb_tweak_fits(NSString *identifier) { return rl_tweak_fits(identifier); }
@@ -157,3 +204,4 @@ NSArray<NSDictionary<NSString *, id> *> *jinsb_prefs_schema(NSString *identifier
 id _Nullable jinsb_prefs_get(NSString *identifier, NSString *key) { return prefs_get(identifier, key); }
 void jinsb_prefs_set(NSString *identifier, NSString *key, id value) { prefs_set(identifier, key, value); }
 void jinsb_prefs_reset(NSString *identifier) { prefs_reset(identifier); }
+NSArray<NSDictionary<NSString *, id> *> *jinsb_prefs_switches(void) { return prefs_switches(); }

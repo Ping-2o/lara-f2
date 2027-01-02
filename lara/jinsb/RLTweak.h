@@ -1,3 +1,5 @@
+// Derived from 34306/jinsb 2.6.0/main (b16602c, 2027-01-02); adapted for lara-f2:
+// vendored runtime under lara/jinsb with JinsbSupport glue and lara kernel bridge.
 // RLTweak.h - force-included at the top of every tweak source compiled for this app (tools/add_tweak.sh).
 // The tweak's code runs in this app, the objects it works on live in SpringBoard. Classes are redirected by the
 // build (tools/tweak_asm.py); this header redirects the Objective-C runtime functions a tweak calls directly, so
@@ -30,6 +32,7 @@ const char *rl_ivar_getName(Ivar v);
 const char *rl_ivar_getTypeEncoding(Ivar v);
 ptrdiff_t rl_ivar_getOffset(Ivar v);
 id rl_object_getIvar(id obj, Ivar ivar);
+int rl_setIvarObject(id obj, const char *name, id value);
 id rl_objc_getAssociatedObject(id object, const void *key);
 void rl_objc_setAssociatedObject(id object, const void *key, id value, objc_AssociationPolicy policy);
 Class rl_objc_allocateClassPair(Class superclass, const char *name, size_t extraBytes);   // %subclass of a SpringBoard class: made there

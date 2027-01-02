@@ -2,9 +2,10 @@
 //  JinsbView.swift
 //  lara-f2
 //
-//  jinsb 2.1.1 integration.  The C/ObjC runtime in this folder is vendored
-//  from 34306/jinsb 2.1.1 and keeps jinsb's own JavaScript prelude, hook engine,
-//  kernel-assisted SpringBoard bootstrap, sources format and preferences.
+//  jinsb integration.  The C/ObjC runtime in this folder is vendored
+//  from 34306/jinsb and keeps jinsb's own JavaScript prelude,
+//  hook engine, kernel-assisted SpringBoard bootstrap, sources format,
+//  stay-in-SpringBoard engine and preferences.
 //  These SwiftUI pages only present that runtime inside lara-f2's Tweaks tab.
 //
 
@@ -26,12 +27,24 @@ struct JinsbView: View {
     @State private var ready = jinsb_bridge_ready()
     @State private var starting = false
     @State private var installed: [[String: Any]] = []
+    @State private var updates: [[String: Any]] = []
+    @State private var waiting: [String] = []
+    @State private var searchText = ""
+    @State private var updating = false
+    @State private var stayOn = jinsb_resident_wanted()
     @State private var reloadToken = 0
     @State private var errorMessage: String?
     @State private var infoMessage: String?
 
     private var springBoardTweaks: [[String: Any]] {
-        installed.filter { jinsbString($0["app"]).isEmpty }
+        let list = installed.filter { jinsbString($0["app"]).isEmpty }
+        let q = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !q.isEmpty else { return list }
+        return list.filter { package in
+            let words = q.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
+            let hay = ["name", "id", "author", "section", "description"].map { jinsbString(package[$0]) }.joined(separator: "\n")
+            return words.allSatisfy { hay.localizedStandardContains($0) }
+        }
     }
 
     private var appTweaks: [[String: Any]] {
@@ -41,6 +54,7 @@ struct JinsbView: View {
     var body: some View {
         List {
             bridgeSection
+            if !updates.isEmpty || !waiting.isEmpty { updatesSection }
             installedSection
             if !appTweaks.isEmpty { appTweaksSection }
             sourcesSection
@@ -49,7 +63,11 @@ struct JinsbView: View {
         }
         .navigationTitle("Jinsb")
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { reload() }
+        .searchable(text: $searchText, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search installed tweaks")
+        .onAppear {
+            jinsb_prepare_last_call()
+            reload()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .jinsbSourcesChanged)) { _ in
             reload()
         }
@@ -101,7 +119,7 @@ struct JinsbView: View {
         } footer: {
             Text(ready
                  ? "Keep lara open in the background. Without SpringBoard keep-alive, hooks are removed when lara leaves the foreground and restored when it returns."
-                 : "Uses jinsb 2.1.1's own kernel-assisted bootstrap and hook engine through lara's kernel read/write session. Kernel read/write must be ready.")
+                 : "Uses jinsb's own kernel-assisted bootstrap and hook engine through lara's kernel read/write session. Kernel read/write must be ready.")
         }
     }
 
@@ -116,12 +134,61 @@ struct JinsbView: View {
         }
     }
 
+    // MARK: - Updates
+
+    @ViewBuilder private var updatesSection: some View {
+        Section {
+            ForEach(updates, id: \.jinsbRowID) { package in
+                NavigationLink {
+                    JinsbPackageView(package: package)
+                } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(jinsbString(package["name"]).isEmpty ? jinsbString(package["id"]) : jinsbString(package["name"]))
+                        Text("Update to \(jinsbString(package["version"]))")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+            if updates.count > 1 {
+                Button {
+                    updateAll()
+                } label: {
+                    HStack {
+                        Label(updating ? "Updating…" : "Update All", systemImage: "arrow.down.circle")
+                        Spacer()
+                        if updating { ProgressView() }
+                    }
+                }
+                .disabled(updating)
+            }
+        } header: {
+            HeaderLabel(text: "Updates", icon: "arrow.down.circle.fill")
+        } footer: {
+            if waiting.isEmpty {
+                Text("Newer versions of installed tweaks from their sources.")
+            } else {
+                Text("Updated, but the old version is still running: \(waiting.joined(separator: ", ")). Close lara, open it again and tap Inject.")
+            }
+        }
+    }
+
+    private func updateAll() {
+        if updating { return }
+        updating = true
+        jinsb_sources_update_all { error in
+            updating = false
+            reload()
+            if let error = error { errorMessage = error }
+        }
+    }
+
     // MARK: - Installed tweaks
 
     @ViewBuilder private var installedSection: some View {
         Section {
             if springBoardTweaks.isEmpty {
-                Text("No SpringBoard tweaks installed. Open Jinsb Sources to install one.")
+                Text(searchText.isEmpty ? "No SpringBoard tweaks installed. Open Jinsb Sources to install one." : "No installed tweak matches this search.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             } else {
@@ -132,7 +199,7 @@ struct JinsbView: View {
         } header: {
             HeaderLabel(text: "Installed Tweaks", icon: "puzzlepiece.extension.fill")
         } footer: {
-            Text("A tweak from a source starts and stops with its switch. Swipe a row to remove it. Settings apply at once. Toggles choose what the next Inject starts; a tweak already running stays until lara ends.")
+            Text("A tweak from a source starts and stops with its switch. Swipe a row to remove it. Settings apply at once. With Stay without lara on, started script tweaks live in SpringBoard and go on when lara is closed (until a respring or restart).")
         }
     }
 
@@ -170,7 +237,14 @@ struct JinsbView: View {
     }
 
     private var runtimeSection: some View {
-        Section(header: HeaderLabel(text: "Runtime", icon: "terminal")) {
+        Section {
+            Toggle("Stay without lara", isOn: Binding(
+                get: { stayOn },
+                set: { on in
+                    stayOn = on
+                    jinsb_resident_set_wanted(on)
+                }
+            ))
             NavigationLink {
                 JinsbLogView()
             } label: {
@@ -181,15 +255,19 @@ struct JinsbView: View {
             } label: {
                 Label("JavaScript Console", systemImage: "chevron.left.forwardslash.chevron.right")
             }
+        } header: {
+            HeaderLabel(text: "Runtime", icon: "terminal")
+        } footer: {
+            Text("Stay without lara: script tweaks start in SpringBoard's own JavaScript engine and keep running when lara is closed (until a respring or restart). A tweak that cannot run there falls back to lara's script engine.")
         }
     }
 
     private var aboutSection: some View {
         Section {
             VStack(alignment: .leading, spacing: 6) {
-                Text("jinsb 2.1.1")
+                Text("jinsb")
                     .font(.headline)
-                Text("Script, hook, injection, source and preference code is vendored from 34306/jinsb tag 2.1.1. Scripts use jinsb's own API (hook, always, filter, views, after, every, pref, onPrefs, onSwitch, whenGone) rather than lara's RemoteCall JavaScript shim.")
+                Text("Script, hook, injection, source and preference code is adapted from 34306/jinsb. Scripts use jinsb's own API (hook, always, filter, views, after, every, pref, setPref, onPrefs, onSwitch, whenGone, traffic, post) rather than lara's RemoteCall JavaScript shim.")
                     .font(.footnote)
                     .foregroundStyle(.secondary)
             }
@@ -199,6 +277,9 @@ struct JinsbView: View {
 
     private func reload() {
         installed = jinsb_sources_installed()
+        updates = jinsb_sources_updates()
+        waiting = jinsb_sources_waiting()
+        stayOn = jinsb_resident_wanted()
         ready = jinsb_bridge_ready()
         reloadToken += 1
     }

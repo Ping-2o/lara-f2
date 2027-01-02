@@ -1,5 +1,5 @@
 //  JinsbSupport.m
-//  Glue for the vendored jinsb 2.1.1 runtime.
+//  Glue for the vendored jinsb 2.6.0/main runtime.
 
 #import "JinsbSupport.h"
 #import "Bridge.h"
@@ -84,4 +84,8 @@ void tweak_script_set_active(NSString *identifier, BOOL on) {
 
 BOOL tweak_script_is_running(NSString *identifier) {
     return script_is_running(identifier);
+}
+
+BOOL tweak_script_is_loaded(NSString *identifier) {
+    return script_is_loaded(identifier);
 }

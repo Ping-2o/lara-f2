@@ -51,7 +51,7 @@ struct TweaksView: View {
             NavigationLink(destination: JinsbView(mgr: mgr)) {
                 Label {
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("Jinsb 2.1.1").font(.headline)
+                        Text("Jinsb").font(.headline)
                         Text("Sources, tweaks, prefs and SpringBoard injection in jinsb's own runtime")
                             .font(.subheadline).foregroundStyle(.secondary)
                     }

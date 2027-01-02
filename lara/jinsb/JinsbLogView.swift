@@ -2,22 +2,39 @@
 //  JinsbLogView.swift
 //  lara-f2
 //
-//  Bridge log and JavaScript console for the vendored jinsb 2.1.1 runtime.
+//  Bridge log and JavaScript console for the vendored jinsb runtime.
 //
 
 import SwiftUI
 
 struct JinsbLogView: View {
     @State private var text = ""
+    @State private var crashWho = ""
+    @State private var crashWhat = ""
 
     var body: some View {
         ScrollView {
-            Text(text.isEmpty ? "No log output yet." : text)
-                .font(.system(size: 11, design: .monospaced))
-                .foregroundStyle(text.isEmpty ? .secondary : .primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
-                .padding(12)
+            VStack(alignment: .leading, spacing: 10) {
+                if !crashWho.isEmpty {
+                    VStack(alignment: .leading, spacing: 3) {
+                        Label("SpringBoard ended during a tweak call", systemImage: "exclamationmark.triangle.fill")
+                            .font(.caption.weight(.semibold))
+                            .foregroundStyle(.orange)
+                        Text("\(crashWho) was calling \(crashWhat.isEmpty ? "?" : crashWhat). That tweak may be the cause.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(10)
+                    .background(Color(uiColor: .secondarySystemBackground), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                }
+                Text(text.isEmpty ? "No log output yet." : text)
+                    .font(.system(size: 11, design: .monospaced))
+                    .foregroundStyle(text.isEmpty ? .secondary : .primary)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+            .padding(12)
         }
         .navigationTitle("Jinsb Log")
         .navigationBarTitleDisplayMode(.inline)
@@ -35,7 +52,10 @@ struct JinsbLogView: View {
                 }
             }
         }
-        .onAppear { reload() }
+        .onAppear {
+            jinsb_prepare_last_call()
+            reload()
+        }
         .onReceive(NotificationCenter.default.publisher(for: .JinsbLogDidChange)) { _ in
             reload()
         }
@@ -47,6 +67,8 @@ struct JinsbLogView: View {
             all = String(all.suffix(60000))
         }
         text = all
+        crashWho = jinsb_last_crash_who() ?? ""
+        crashWhat = jinsb_last_crash_what() ?? ""
     }
 }
 
@@ -66,7 +88,7 @@ struct JinsbConsoleView: View {
             } header: {
                 HeaderLabel(text: "JavaScript", icon: "chevron.left.forwardslash.chevron.right")
             } footer: {
-                Text("Runs in jinsb's own script context after Inject. The prelude provides cls, hook, always, filter, views, after, every, pref, onPrefs, onSwitch, whenGone, log and device — the same API as jinsb 2.1.1.")
+                Text("Runs in jinsb's own script context after Inject. The prelude provides cls, hook, always, filter, views, after, every, pref, setPref, onPrefs, onSwitch, whenGone, traffic, post, log and device — the same API as jinsb. Prefix a line with @ to evaluate it in the resident engine inside SpringBoard.")
             }
 
             Section {

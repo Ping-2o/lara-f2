@@ -128,6 +128,16 @@ void prefs_reset(NSString *tweak) {
     notify(tweak);
 }
 
+NSArray<NSDictionary *> *prefs_switches(void) {
+    NSMutableArray *a = [NSMutableArray array];
+    void (^add)(NSString *, NSString *) = ^(NSString *tweak, NSString *name) {
+        for (NSDictionary *r in prefs_schema(tweak)) if ([r[@"kind"] integerValue] == PrefSwitch && [r[@"key"] length]) [a addObject:@{ @"tweak": tweak, @"name": name, @"key": r[@"key"], @"title": T(r[@"title"]) }];
+    };
+    for (NSString *t in rl_tweak_names()) if (rl_tweak_on(t)) add(t, t);
+    for (NSDictionary *p in sources_installed()) if (rl_device_fits(p[@"only"]) && rl_tweak_on(p[@"id"])) add(p[@"id"], p[@"name"] ?: p[@"id"]);
+    return a;
+}
+
 // ---- what a tweak asks (RLTweak.h) ----
 id rl_pref(const char *tweak, const char *key) { return tweak && key ? prefs_get(@(tweak), @(key)) : nil; }
 BOOL rl_pref_bool(const char *tweak, const char *key) { id v = rl_pref(tweak, key); return [v respondsToSelector:@selector(boolValue)] ? [v boolValue] : NO; }
@@ -152,6 +162,7 @@ static NSDictionary *stored(void) {
     for (NSString *k in all) if (ours(k)) m[k] = all[k]; return m;
 }
 void prefs_keep_copy(void) {
+    static BOOL done; if (done) return; done = YES;      // (main thread: the window or a shortcut, whichever is first)
     NSDictionary *copy = [NSDictionary dictionaryWithContentsOfFile:copy_path()], *now = stored(); int restored = 0;
     for (NSString *k in copy) if (ours(k) && !now[k]) { [NSUserDefaults.standardUserDefaults setObject:copy[k] forKey:k]; restored++; }
     rl_log(@"[PREFS] %lu settings stored%@", (unsigned long)now.count, restored ? [NSString stringWithFormat:@", %d more were missing and came back from the copy", restored] : @"");

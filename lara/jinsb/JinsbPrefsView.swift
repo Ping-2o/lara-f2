@@ -97,7 +97,7 @@ struct JinsbPrefsView: View {
                 HStack {
                     Text(title)
                     Spacer()
-                    Text(step >= 1 ? String(format: "%.0f", value) : String(format: "%.1f", value))
+                    Text(String(format: "%.%df", step >= 1 ? 0 : step >= 0.1 ? 1 : 2, value))
                         .font(.system(.body, design: .monospaced))
                         .foregroundStyle(.secondary)
                 }
